@@ -6,6 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const Anatomy = require(path.join(__dirname, '..', 'static', 'anatomy.js'));
+const SkinWindow = require(path.join(__dirname, '..', 'static', 'skin_window.js'));
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'static', 'index.html'), 'utf8').replace(/\r/g, '');
 
@@ -27,6 +28,7 @@ class V3 {
   clone() { return new V3(this.x, this.y, this.z); }
   applyQuaternion(q) { return q.rotate(this); }
   copy(v) { this.x = v.x; this.y = v.y; this.z = v.z; return this; }
+  set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; }
   normalize() { const m = Math.hypot(this.x, this.y, this.z) || 1; this.x /= m; this.y /= m; this.z /= m; return this; }
 }
 class Obj { constructor() { this.children = []; this.visible = true; this.position = new V3(); } add(o) { this.children.push(o); o.parent = this; } remove(o) { this.children = this.children.filter(c => c !== o); }
@@ -42,7 +44,7 @@ const THREE = {
   Float32BufferAttribute: class { constructor(a) { this.array = a; } },
   MeshBasicMaterial: class { constructor(o) { Object.assign(this, o); } },
   MeshPhongMaterial: class { constructor(o) { Object.assign(this, o); } },
-  Vector3: V3, DoubleSide: 2,
+  Vector3: V3, DoubleSide: 2, Color: class { constructor(h) { this.hex = h; } set(h) { this.hex = h; return this; } },
 };
 
 const dir = path.join(__dirname, '..', 'static', 'anatomy');
@@ -55,7 +57,7 @@ function makeSandbox() {
   const credit = {hidden: true, textContent: ''}, calls = [], roomCalls = [];
   const sandbox = {
     THREE, ANAT: null, console, Math, Float32Array,
-    SIM_SITE: Anatomy.SITE,
+    SIM_SITE: Anatomy.SITE, SkinWindow, SKIN_WINDOW: {radius: 0.055, soft: 0.55, alpha: 0.14, tint: 0xdff0ff, tintAmount: 0.6}, SKIN_WINDOW_AT_TARGET: true,
     $: id => (id === 'simCredit' ? credit : {}),
     simRender: () => calls.push('render'),
     document: {createElement: () => ({getContext: () => ({})})},
@@ -66,6 +68,7 @@ function makeSandbox() {
     simGL: {
       patient, scene, mat, skinMat: () => mat(0xf1c9a8, 0.3), lungMat: mat(0xe58a9a, 0.8), lungMm: 7, userPicked: false,
       skin: old('skin'), body: old('body'), ribs: old('ribs'), zone: old('zone'), lungs: old('lungs'),
+      target: (() => { const g = new THREE.Group(); g.add(new THREE.Mesh(null, {color: 1, transparent: false})); g.add(new THREE.Mesh(null, {color: 2, transparent: false})); return g; })(),
       bed: new THREE.Mesh(null, null), ray: {origin: null, dir: null, set(o, d) { this.origin = o; this.dir = d; }, intersectObject(obj) {
         this.picked = obj; return [{point: new V3(this.origin.x + this.dir.x * 0.3, this.origin.y + this.dir.y * 0.3, this.origin.z + this.dir.z * 0.3)}]; }},
     },
@@ -147,4 +150,40 @@ test('ห้องทำหัตถการ: สร้างตามหลั
   assert.ok(G.room !== first && G.scene.children.includes(G.room));
   assert.ok(!G.scene.children.includes(first), 'ห้องเดิมต้องถูกถอดออก');
   assert.equal(typeof G.room.built.canvas, 'function');             // ตัวสร้างพื้นผิวภาพ (จอมอนิเตอร์/นาฬิกา/เงา)
+});
+
+test('ผิวทึบแสง: ใช้วัสดุ SkinWindow, วาดหลังอวัยวะภายใน, วงเป้าหมาย/โซนเจาะวาดหลังผิว', () => {
+  const {sandbox} = makeSandbox();
+  vm.runInContext('simAttachAnatomy', sandbox)(A);
+  const G = sandbox.simGL;
+  assert.ok(G.skinWin instanceof SkinWindow);
+  assert.equal(G.skin.material, G.skinWin.material);
+  assert.equal(G.skin.renderOrder, 5);
+  const inner = [...G.ribs.children, ...G.lungs.children[0].children];
+  assert.ok(inner.length > 40 && inner.every(m => (m.renderOrder || 0) < 5), 'อวัยวะภายในต้องวาดก่อนผิว');
+  for (const grp of [G.target, G.zone]) grp.traverse(c => {
+    if (c.material) { assert.equal(c.renderOrder, 10); assert.equal(c.material.transparent, true); }
+  });
+  assert.equal(G.zone.children.length, 2);
+});
+
+test('simRender: หน้าต่างรอบเข็มตามจุดเจาะ/ปลายเข็ม และเปิดรอบจุดเจาะเมื่อยังไม่มีเข็ม (SKIN_WINDOW_AT_TARGET)', () => {
+  const line = html.split('\n').find(l => l.includes('if (G.skinWin) {'));
+  assert.ok(line, 'ไม่พบบรรทัดที่อัปเดตหน้าต่างใน simRender');
+  const run = (d, atTarget) => {
+    const calls = [], G = {skinWin: {setSegment: (a, b) => calls.push(['seg', a, b]), clear: () => calls.push(['clear'])}};
+    const T = {S: [1, 2, 3]}, tip = d ? [4, 5, 6] : T.S;
+    vm.runInNewContext(line, {G, d, T, tip, SKIN_WINDOW_AT_TARGET: atTarget});
+    return calls;
+  };
+  assert.deepEqual(run({u: 1}, true), [['seg', [1, 2, 3], [4, 5, 6]]]);
+  assert.deepEqual(run({u: 1}, false), [['seg', [1, 2, 3], [4, 5, 6]]]);
+  assert.deepEqual(run(null, true), [['seg', [1, 2, 3], [1, 2, 3]]]);
+  assert.deepEqual(run(null, false), [['clear']]);
+});
+
+test('index.html โหลด skin_window.js ก่อนใช้งาน และไม่มีผ้าคลุมผู้ป่วยในห้อง', () => {
+  assert.ok(html.includes('<script src="/static/skin_window.js"></script>'));
+  assert.ok(html.indexOf('/static/skin_window.js') < html.indexOf('function simAttachAnatomy'));
+  assert.ok(!/kind: 'drape'/.test(fs.readFileSync(path.join(__dirname, '..', 'static', 'procedure_room.js'), 'utf8')));
 });

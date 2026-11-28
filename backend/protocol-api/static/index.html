@@ -565,6 +565,7 @@ td.empty{text-align:center;color:var(--muted);padding:28px 12px;white-space:norm
 <script src="/static/haptic_model.js"></script>
 <script src="/static/anatomy.js"></script>
 <script src="/static/procedure_room.js"></script>
+<script src="/static/skin_window.js"></script>
 <script>
 // Trig Protocol (1): INT, bit layout 0b AA DD C MM  (Age | Difficulty | Case | Mode)
 const ORDER = ['age','diff','kase','mode'];
@@ -1188,6 +1189,9 @@ const ribZ0 = k => 0.278 - 0.023 * k, ribDrop = k => 0.02 + 0.011 * k;   // ซ�
 const ribZ = (k, c) => ribZ0(k) - ribDrop(k) * (1 + c) / 2;   // ระดับซี่โครงที่มุม cosθ = c
 // โซนเจาะที่อนุญาต (ตำแหน่งใส่ ICD): ช่องซี่โครงที่ 4-6 = ระหว่างซี่ 4 ถึงซี่ 7, หน้าเส้น mid-axillary line (x>0), ห่างแนวกลางตัวอย่างน้อย 7 ซม. (พ้นกระดูกอก)
 const SIM_SITE = {ribTop: 3, ribBot: 6, minY: 0.07};
+// ผิวผู้ป่วยทึบแสง: เห็นด้านในตัว (สีอ่อน) เฉพาะ "หน้าต่าง" รอบเข็ม (static/skin_window.js) | ไม่ต้องการหน้าต่าง: ซ่อนชั้น Skin ด้วยปุ่มเลเยอร์
+const SKIN_WINDOW = {radius: 0.055, soft: 0.55, alpha: 0.14, tint: 0xdff0ff, tintAmount: 0.6};   // รัศมี (เมตร) ขอบนุ่ม ความทึบกลางหน้าต่าง สีอ่อน สัดส่วนสี
+const SKIN_WINDOW_AT_TARGET = true;   // true = ยังไม่มีเข็ม (ไม่ได้ต่ออุปกรณ์) ก็เปิดหน้าต่างรอบจุดเจาะ | false = เปิดเฉพาะตอนมีเข็ม
 const SIM_PICK_ANYWHERE = true;   // false = คลิกนอกโซนไม่ได้ | true = คลิกได้ทุกที่ แต่ถ้าเจาะนอกโซนจะเฟลทันทีที่เข็มแตะผิว
 function simSiteOk(p){   // p = [x, y, z] ในพิกัดตัวผู้ป่วย
   if (ANAT) return ANAT.siteOk(p, SIM_SITE);   // แนวซี่โครงจริง
@@ -1305,7 +1309,7 @@ function simInitGL(){
   if (typeof Anatomy !== 'undefined') Anatomy.load('/static/anatomy/').then(simAttachAnatomy).catch(e => console.warn('[Sim] โหลดโมเดลร่างกายจริงไม่ได้ ใช้โมเดลสูตรเดิมแทน:', e));
   return simGL;
 }
-function simBuildRoom(){   // ห้องทำหัตถการรอบเตียง: เตียง หมอน ผ้าคลุม โคม แท่งเครื่องมือ เสาน้ำเกลือ จอมอนิเตอร์ เคาน์เตอร์ ประตู (static/procedure_room.js)
+function simBuildRoom(){   // ห้องทำหัตถการรอบเตียง: เตียง หมอน (ไม่มีผ้าคลุมผู้ป่วย) โคม แท่งเครื่องมือ เสาน้ำเกลือ จอมอนิเตอร์ เคาน์เตอร์ ประตู (static/procedure_room.js)
   const G = simGL;
   if (!G || typeof ProcedureRoom === 'undefined') return;   // ไม่มีโมดูลห้อง: ใช้เตียงเดิม
   if (G.room) {
@@ -1321,8 +1325,10 @@ function simAttachAnatomy(A){   // สลับลำตัว/กระดู�
   const G = simGL;
   if (!G || ANAT === A) return;
   const mat = G.mat, P = G.patient;
+  const win = typeof SkinWindow !== 'undefined' ? new SkinWindow(THREE, SKIN_WINDOW) : null;   // ไม่มีโมดูล: ใช้ผิวโปร่งแสงแบบเดิม
+  G.skinWin = win;
   const built = A.build(THREE, {
-    skin: G.skinMat(), bone: mat(0xe9e4d4, 1), cart: mat(0xcfc7ae, 1), sternum: mat(0xe9e4d4, 1),
+    skin: win ? win.material : G.skinMat(), bone: mat(0xe9e4d4, 1), cart: mat(0xcfc7ae, 1), sternum: mat(0xe9e4d4, 1),
     heart: mat(0xb5384a, 0.95, {shininess: 40}), vessel: mat(0x9c3b5a, 1), liver: mat(0x8a4b38, 0.9), stomach: mat(0xd9a5a5, 0.85),
     diaphragm: mat(0xc98f86, 0.45, {depthWrite: false}), airway: new THREE.MeshPhongMaterial({color: 0xcdbba0}), esoph: mat(0xc79a73, 1),
     default: mat(0xcccccc, 1)});
@@ -1337,10 +1343,14 @@ function simAttachAnatomy(A){   // สลับลำตัว/กระดู�
     zone.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({color: 0x34d27b, transparent: true, opacity: 0.4, side: THREE.DoubleSide, depthWrite: false})));
   });
   G.zone = zone;
+  if (win) {   // ผิวทึบวาดหลังสุดของวัตถุภายในตัว (ผสมสีในหน้าต่าง) ส่วนวงเป้าหมาย/โซนเจาะที่วางบนผิวต้องวาดหลังผิวอีกที
+    G.skin.renderOrder = 5;
+    [G.target, zone].forEach(o => o.traverse(c => { c.renderOrder = 10; if (c.material) c.material.transparent = true; }));
+  }
   [G.skin, G.body, G.ribs, G.zone, G.lungs, G.pick].forEach(o => P.add(o));
   G.bed.position.z = A.landmarks.backX - 0.01;   // เตียงรับหลังทรวงอกจริง
   ANAT = A; G.lungMm = 0;
-  simBuildRoom();   // สร้างห้องใหม่ให้ผิวเบาะตรงหลังผู้ป่วยจริง พร้อมผ้าคลุมตามขาจริง
+  simBuildRoom();   // สร้างห้องใหม่ให้ผิวเบาะตรงหลังผู้ป่วยจริง
   const c = $('simCredit'); if (c) { c.textContent = A.attribution; c.hidden = false; }
   G.scene.updateMatrixWorld(true);
   if (!G.userPicked) {   // จุดเจาะตั้งต้น = ช่องซี่โครงที่ 5 ด้านขวา (อยู่ในโซนเจาะเสมอ)
@@ -1702,6 +1712,7 @@ function simRender(){
   G.needle.visible = !!d;
   G.mline.visible = simMeasure && !simBlind() && !!d;
   if (G.mline.visible) { const pos = G.mline.geometry.attributes.position; pos.setXYZ(0, ...T.S); pos.setXYZ(1, ...tip); pos.needsUpdate = true; }
+  if (G.skinWin) { if (d || SKIN_WINDOW_AT_TARGET) G.skinWin.setSegment(T.S, tip); else G.skinWin.clear(); }   // หน้าต่างมองทะลุผิวตามแนวเข็ม
   const tgt = simCam.follow && d ? tip : [-0.04, 0, 0], dist = (simCam.follow ? 0.4 : 0.85) / simCam.zoom;
   const el = simCam.el * Math.PI / 180, az = simCam.az * Math.PI / 180;
   G.camera.up.set(0, 0, 1);
