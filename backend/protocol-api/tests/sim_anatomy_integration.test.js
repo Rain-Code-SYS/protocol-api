@@ -182,6 +182,15 @@ test('simRender: หน้าต่างรอบเข็มตามจุด
   assert.deepEqual(run(null, false), [['clear']]);
 });
 
+test('ค่า SKIN_WINDOW ใน index.html: specular ต่ำ ไม่ทำให้ผิวมันวาว', () => {
+  const m = /const SKIN_WINDOW = (\{[^;]*\});/.exec(html);
+  assert.ok(m, 'ไม่พบ SKIN_WINDOW');
+  const cfg = vm.runInNewContext('(' + m[1].replace(/\/\/[^\n]*/g, '') + ')');
+  assert.ok(cfg.shininess <= 10);
+  for (const sh of [16, 8, 0]) assert.ok(((cfg.specular >> sh) & 255) <= 0x10);
+  assert.ok(cfg.radius > 0.03 && cfg.alpha > 0 && cfg.alpha < 0.3);
+});
+
 test('index.html โหลด skin_window.js ก่อนใช้งาน และไม่มีผ้าคลุมผู้ป่วยในห้อง', () => {
   assert.ok(html.includes('<script src="/static/skin_window.js"></script>'));
   assert.ok(html.indexOf('/static/skin_window.js') < html.indexOf('function simAttachAnatomy'));

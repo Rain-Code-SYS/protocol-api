@@ -45,6 +45,18 @@ test('วัสดุผิว: ทึบเป็นค่าตั้งต้
   assert.ok(SkinWindow.DEFAULTS.radius > 0.03 && SkinWindow.DEFAULTS.radius < 0.1);
 });
 
+test('ผิวไม่สว่างจ้า: สีผิวไม่ขาวเกิน, แสงสะท้อน (specular) ต่ำมาก และเงาไม่คมเป็นจุด', () => {
+  const c = SkinWindow.DEFAULTS.color, r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
+  assert.ok(r < 0xd8 && g < 0xb0 && b < 0x98, 'สีผิวต้องไม่สว่างเกิน');
+  assert.ok(r > g && g > b, 'ยังเป็นโทนสีผิว');
+  const s = SkinWindow.DEFAULTS.specular;
+  assert.ok(((s >> 16) & 255) <= 0x10 && ((s >> 8) & 255) <= 0x10 && (s & 255) <= 0x10, 'specular ต้องต่ำมาก');
+  assert.ok(SkinWindow.DEFAULTS.shininess <= 10);
+  const m = new SkinWindow(THREE, {}).material;
+  assert.equal(m.specular, SkinWindow.DEFAULTS.specular);
+  assert.equal(m.shininess, SkinWindow.DEFAULTS.shininess);
+});
+
 test('onBeforeCompile แทรกตัวแปร/ฟังก์ชัน/สูตรหน้าต่างใน shader ของ MeshPhong และส่ง uniforms เข้าไป', () => {
   const w = new SkinWindow(THREE, {});
   const sh = SHADER();
