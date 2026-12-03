@@ -629,7 +629,7 @@ $('cancel').addEventListener('click', () => {
 render();
 // ---- Settings: language + theme (saved in this browser) ----
 const I18N = {
- en:{cSoon:'Coming soon',aSub:'Your history and progress are saved to your own account',eNoWebSerial:'This browser cannot read the board over USB. Use Chrome or Edge on a computer (the site must be HTTPS or localhost).',eWsOpenErr:'Could not open the port (is another program using it?)',eWsLost:'The USB connection was lost',simFfOn:'Force feedback on',simFfNeed:'Force feedback needs the board connected in Settings',aEmail:'Email',aLoginId:'Email or username',aEmailErr:'Please enter a valid email address',aEmailTaken:'This email is already registered. Please sign in instead',aUser:'Username (display name)',aPass:'Password',aPass2:'Confirm password',aLogin:'Sign in',aReg:'Create account',aToReg:'No account? Create one',aToLogin:'Already have an account? Sign in',aLogout:'Sign out',aAs:'Signed in as',aBad:'Wrong email/username or password',aTaken:'This username is already taken. Please choose another',aLocked:'Too many wrong attempts. Wait a moment and try again',aUserErr:'Username: 3–32 characters, only letters, numbers, _ . -',aPassErr:'Password must be at least 6 characters',aMismatch:'Passwords do not match',aExpired:'Session expired, please sign in again',aWait:'Connecting to the backend…',aBusy:'Please wait…',home:'Home',dash:'Dashboard',hist:'History',mods:'Modules',sett:'Settings',prof:'Student Profile',soon:'Not available yet',
+ en:{cSoon:'Coming soon',aSub:'Your history and progress are saved to your own account',eNoWebSerial:'This browser cannot read the board over USB. Use Chrome or Edge on a computer (the site must be HTTPS or localhost).',eWsOpenErr:'Could not open the port (is another program using it?)', eWsNoBytes:'Port is open but the board has sent NOTHING yet. Check: firmware is running (press Reset), UART is the ST-Link VCP one, baud = 230400.', eWsBadFmt:'Receiving data, but it is not in the expected format timestamp;enc1;enc2;enc3. Last line seen:', eWsGood:'Receiving from the board:', eWsBytes:'bytes', eWsOkLines:'valid lines',eWsLost:'The USB connection was lost',simFfOn:'Force feedback on',simFfNeed:'Force feedback needs the board connected in Settings',aEmail:'Email',aLoginId:'Email or username',aEmailErr:'Please enter a valid email address',aEmailTaken:'This email is already registered. Please sign in instead',aUser:'Username (display name)',aPass:'Password',aPass2:'Confirm password',aLogin:'Sign in',aReg:'Create account',aToReg:'No account? Create one',aToLogin:'Already have an account? Sign in',aLogout:'Sign out',aAs:'Signed in as',aBad:'Wrong email/username or password',aTaken:'This username is already taken. Please choose another',aLocked:'Too many wrong attempts. Wait a moment and try again',aUserErr:'Username: 3–32 characters, only letters, numbers, _ . -',aPassErr:'Password must be at least 6 characters',aMismatch:'Passwords do not match',aExpired:'Session expired, please sign in again',aWait:'Connecting to the backend…',aBusy:'Please wait…',home:'Home',dash:'Dashboard',hist:'History',mods:'Modules',sett:'Settings',prof:'Student Profile',soon:'Not available yet',
   dTitle:'Select Training Modules',dSub:'Select a procedure, then press Start Modules',lvlMid:'Intermediate',lvlAdv:'Advanced',go:'Start Modules →',
   d1a:'Pleural space drainage',d1b:'and chest tube insertion',d2a:'Peritoneal fluid aspiration',d2b:'and patient prep',d3a:'Pericardial fluid aspiration',d3b:'and needle placement',
   crumb:'› Simulation setup',crumbT:'Simulation Setup',cfg:'Case configuration',age:'Patient age',ped:'Pediatric',adu:'Adult',ger:'Geriatric',
@@ -641,7 +641,7 @@ const I18N = {
   thMode:'Training mode',thScore:'Score',thAct:'Actions',demo:'Sample data, for layout preview only',pass:'Pass: score ≥',noData:'No data yet',
   emptyRows:'No training sessions yet. Completed sessions will appear here.',week:'Week',view:'View',viewT:'Session details are not built yet',mU:'m',sU:'s',
   sTitle:'Settings',sTheme:'Appearance',thSys:'Use device setting',thLight:'Light',thDark:'Dark',thHint:'Use device setting follows your computer’s light or dark mode.',sLang:'Language',eTitle:'Encoder & mechanism monitor',eHint:'Needs the FastAPI backend (main.py). Only one program can open the serial port, so close serial_bridge or the debugger before connecting. Set Zero while the needle is parallel to the ground; it is saved immediately.',ePort:'Port',eNoBytes:'Nothing received from this port. Check that it is the STM32’s port (not another COM), the baud rate is 230400, and the firmware is sending.',eBadLines:'Receiving lines but cannot read them (expected timestamp;enc1;enc2;enc3). Last line:',eLost:'Data stopped arriving. Check the cable and the board.',ePortPick:'Select port',eNoPort:'No serial port found',ePortRefresh:'Refresh ports',ePortNone:'Select a port first',eConnect:'Connect',eDisc:'Disconnect',eConnecting:'Connecting…',eOn:'Connected',eStale:'Connected, no data yet',eOff:'Not connected',eApiErr:'Cannot reach the backend (is main.py running on :8000?)',eJoint:'Joint',eEnc:'Encoder',eAct:'Action',eLive:'Live net (raw)',eZero:'Set Zero',eSave:'Save encoder settings',eSaved:'Encoder settings saved',eZeroed:'Zeroed at',ePprErr:'PPR must be a whole number, 1 or more',eYaw:'Yaw (Z)',ePitch:'Pitch (Y)',eSlider:'Slider',eIso:'Isometric',eTop:'Top (XY)',eSide:'Side (YZ)',simTitle:'Simulation',simExit:'Exit',simPerf:'Performance & Suggestions',simAngle:'Insert angle score',simTilt:'Tilt from perpendicular',simReset:'Reset attempt',simIdle:'Hold the needle perpendicular to the skin',simAligned:'Perpendicular – ready to insert',simIn:'Inserting…',simOk:'Success – needle in the pleural space',simFail:'Failed – needle hit the lung',simOff:'Encoder not streaming: connect it in Settings',simApi:'Cannot reach the backend (main.py :8000)',simSaved:'Result saved to History',simSaveErr:'Could not save the result',tbTitle:'Toolbar',tPointer:'Pointer',tOrbit:'Camera Orbit',tZoom:'Zoom',tNeedle:'Needle',tLayers:'Layers',tMeasure:'Measure',tZone:'Highlight',tUndo:'Undo',tRedo:'Redo',lSkin:'Skin',lRibs:'Ribs',lLungs:'Lungs',setTitle:'Settings',sSfx:'SFX On/Off',sFf:'Force Feedback',sDiff:'Difficulty',dEasy:'Easy',dMed:'Medium',dHard:'Hard',mPleura:'to pleura',mLung:'to lung',simNo3d:'3D view needs three.js (internet connection to cdnjs.cloudflare.com)',simOffSite:'Choose the puncture point in the 4th–6th intercostal space, anterior to the mid-axillary line (press Highlight to see the zone)',simWrongSite:'Failed – wrong site (use the 4th–6th intercostal space, anterior to the mid-axillary line)',simPickHint:'Pointer: click anywhere on the chest to choose the puncture point (press Highlight to see the correct zone \u2013 other points will fail)',rateLbl:'Success Rate',accLbl:'Session accuracy',simHist:'History & Analytics',spGood:'Steady',spPractice:'Needs practice',simLungLbl:'Avoid lung',simSpeedLbl:'Steady insertion speed',simFromLast:'from last attempt'},
- th:{cSoon:'เร็วๆ นี้',aSub:'ประวัติและพัฒนาการของคุณจะถูกเก็บไว้ในบัญชีของคุณเอง',eNoWebSerial:'เบราว์เซอร์นี้อ่านบอร์ดผ่าน USB ไม่ได้ กรุณาใช้ Chrome หรือ Edge บนคอมพิวเตอร์ (เว็บต้องเป็น HTTPS หรือ localhost)',eWsOpenErr:'เปิดพอร์ตไม่ได้ (อาจมีโปรแกรมอื่นใช้อยู่)',eWsLost:'การเชื่อมต่อ USB หลุด',simFfOn:'แรงสะท้อนกลับทำงาน',simFfNeed:'แรงสะท้อนกลับต้องเชื่อมต่อบอร์ดที่ Settings ก่อน',aEmail:'อีเมล',aLoginId:'อีเมลหรือชื่อผู้ใช้',aEmailErr:'กรุณากรอกอีเมลให้ถูกต้อง',aEmailTaken:'อีเมลนี้สมัครไว้แล้ว กรุณาเข้าสู่ระบบแทน',aUser:'ชื่อผู้ใช้ (ชื่อที่แสดง)',aPass:'รหัสผ่าน',aPass2:'ยืนยันรหัสผ่าน',aLogin:'เข้าสู่ระบบ',aReg:'สมัครสมาชิก',aToReg:'ยังไม่มีบัญชี? สมัครสมาชิก',aToLogin:'มีบัญชีแล้ว? เข้าสู่ระบบ',aLogout:'ออกจากระบบ',aAs:'เข้าสู่ระบบเป็น',aBad:'อีเมล/ชื่อผู้ใช้ หรือรหัสผ่านไม่ถูกต้อง',aTaken:'ชื่อผู้ใช้นี้ถูกใช้แล้ว กรุณาเลือกชื่ออื่น',aLocked:'ใส่รหัสผ่านผิดหลายครั้ง รอสักครู่แล้วลองใหม่',aUserErr:'ชื่อผู้ใช้ 3–32 ตัว ใช้ได้เฉพาะ a-z 0-9 _ . -',aPassErr:'รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร',aMismatch:'รหัสผ่านไม่ตรงกัน',aExpired:'หมดเวลาเข้าสู่ระบบ กรุณาเข้าสู่ระบบอีกครั้ง',aWait:'กำลังเชื่อมต่อ backend…',aBusy:'กรุณารอสักครู่…',home:'หน้าแรก',dash:'แดชบอร์ด',hist:'ประวัติ',mods:'โมดูล',sett:'การตั้งค่า',prof:'โปรไฟล์ผู้เรียน',soon:'ยังไม่เปิดให้ใช้งาน',
+ th:{cSoon:'เร็วๆ นี้',aSub:'ประวัติและพัฒนาการของคุณจะถูกเก็บไว้ในบัญชีของคุณเอง',eNoWebSerial:'เบราว์เซอร์นี้อ่านบอร์ดผ่าน USB ไม่ได้ กรุณาใช้ Chrome หรือ Edge บนคอมพิวเตอร์ (เว็บต้องเป็น HTTPS หรือ localhost)',eWsOpenErr:'เปิดพอร์ตไม่ได้ (อาจมีโปรแกรมอื่นใช้อยู่)', eWsNoBytes:'เปิดพอร์ตได้แล้ว แต่บอร์ด "ไม่ได้ส่งข้อมูลมาเลย" ให้เช็ก: เฟิร์มแวร์กำลังรันอยู่ไหม (กด Reset บนบอร์ด), ใช้ UART ที่ต่อกับ ST-Link VCP หรือเปล่า, baud = 230400', eWsBadFmt:'มีข้อมูลเข้ามา แต่รูปแบบไม่ตรง timestamp;enc1;enc2;enc3 บรรทัดล่าสุดที่เห็น:', eWsGood:'กำลังรับข้อมูลจากบอร์ด:', eWsBytes:'ไบต์', eWsOkLines:'บรรทัดที่ใช้ได้',eWsLost:'การเชื่อมต่อ USB หลุด',simFfOn:'แรงสะท้อนกลับทำงาน',simFfNeed:'แรงสะท้อนกลับต้องเชื่อมต่อบอร์ดที่ Settings ก่อน',aEmail:'อีเมล',aLoginId:'อีเมลหรือชื่อผู้ใช้',aEmailErr:'กรุณากรอกอีเมลให้ถูกต้อง',aEmailTaken:'อีเมลนี้สมัครไว้แล้ว กรุณาเข้าสู่ระบบแทน',aUser:'ชื่อผู้ใช้ (ชื่อที่แสดง)',aPass:'รหัสผ่าน',aPass2:'ยืนยันรหัสผ่าน',aLogin:'เข้าสู่ระบบ',aReg:'สมัครสมาชิก',aToReg:'ยังไม่มีบัญชี? สมัครสมาชิก',aToLogin:'มีบัญชีแล้ว? เข้าสู่ระบบ',aLogout:'ออกจากระบบ',aAs:'เข้าสู่ระบบเป็น',aBad:'อีเมล/ชื่อผู้ใช้ หรือรหัสผ่านไม่ถูกต้อง',aTaken:'ชื่อผู้ใช้นี้ถูกใช้แล้ว กรุณาเลือกชื่ออื่น',aLocked:'ใส่รหัสผ่านผิดหลายครั้ง รอสักครู่แล้วลองใหม่',aUserErr:'ชื่อผู้ใช้ 3–32 ตัว ใช้ได้เฉพาะ a-z 0-9 _ . -',aPassErr:'รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร',aMismatch:'รหัสผ่านไม่ตรงกัน',aExpired:'หมดเวลาเข้าสู่ระบบ กรุณาเข้าสู่ระบบอีกครั้ง',aWait:'กำลังเชื่อมต่อ backend…',aBusy:'กรุณารอสักครู่…',home:'หน้าแรก',dash:'แดชบอร์ด',hist:'ประวัติ',mods:'โมดูล',sett:'การตั้งค่า',prof:'โปรไฟล์ผู้เรียน',soon:'ยังไม่เปิดให้ใช้งาน',
   dTitle:'เลือกโมดูลการฝึก',dSub:'เลือกหัตถการ แล้วกดปุ่ม “เริ่มโมดูล”',lvlMid:'ระดับกลาง',lvlAdv:'ระดับสูง',go:'เริ่มโมดูล →',
   d1a:'การระบายของเหลวในช่องเยื่อหุ้มปอด',d1b:'และการใส่ท่อระบายทรวงอก',d2a:'การเจาะดูดน้ำในช่องท้อง',d2b:'และการเตรียมผู้ป่วย',d3a:'การเจาะดูดน้ำในเยื่อหุ้มหัวใจ',d3b:'และการวางตำแหน่งเข็ม',
   crumb:'› ตั้งค่าการจำลอง',crumbT:'ตั้งค่าการจำลอง',cfg:'ตั้งค่าเคส',age:'อายุผู้ป่วย',ped:'เด็ก',adu:'ผู้ใหญ่',ger:'ผู้สูงอายุ',
@@ -861,7 +861,7 @@ $('encConn').addEventListener('click', async () => {
 // ---- Web Serial: เบราว์เซอร์ของผู้ใช้อ่านบอร์ด (timestamp;enc1;enc2;enc3 @230400) แล้วส่ง ~20 ครั้ง/วินาทีขึ้นเซิร์ฟเวอร์ตามบัญชี ----
 const WS_BAUD = 230400, WS_SEND_MS = 50;
 const wsSupported = 'serial' in navigator;
-const ws = {running: false, port: null, reader: null, done: null, latest: null, latestAt: 0, dirty: false, sending: false, timer: null, bad: 0, lastRaw: ''};
+const ws = {running: false, port: null, reader: null, done: null, latest: null, latestAt: 0, dirty: false, sending: false, timer: null, bad: 0, lastRaw: '', bytes: 0, ok: 0};
 const WS_INT = /^\s*[+-]?\d+\s*$/;
 
 // ---- แรงสะท้อนกลับ (Trig Protocol 3: แรงดัน V 0-3.3): คำนวณในเบราว์เซอร์ แล้วเขียนกลับบอร์ดทันทีที่อ่านตัวอย่างได้ ไม่ผ่านเซิร์ฟเวอร์ ----
@@ -921,7 +921,7 @@ function wsHandleLine(line){
   const f = line.split(';');
   if (f.length >= 4 && f.slice(0, 4).every(x => WS_INT.test(x))) {      // ฟิลด์ที่ 5 เป็นต้นไปข้าม (เหมือน EncoderStreamReader.parse_line)
     const [timestamp, enc1, enc2, enc3] = f.slice(0, 4).map(Number);
-    ws.latest = {timestamp, enc1, enc2, enc3}; ws.dirty = true; ws.latestAt = performance.now();
+    ws.latest = {timestamp, enc1, enc2, enc3}; ws.ok++; ws.dirty = true; ws.latestAt = performance.now();
     if (haptic.active) hapticStep(timestamp, enc1, enc2, enc3);
   } else { ws.bad++; ws.lastRaw = line.slice(0, 80); }
 }
@@ -939,10 +939,12 @@ async function wsReadLoop(reader){
     while (ws.running) {
       const {value, done} = await reader.read();
       if (done) break;
+      ws.bytes += value.length;
       buf += dec.decode(value, {stream: true});
       let i;
-      while ((i = buf.indexOf('\n')) >= 0) {
+      while ((i = buf.search(/[\r\n]/)) >= 0) {      // รับทั้ง \n และ \r (เฟิร์มแวร์บางตัวส่งแค่ \r)
         const line = buf.slice(0, i); buf = buf.slice(i + 1);
+        if (!line.trim()) continue;
         if (first) { first = false; continue; }       // บรรทัดแรกหลังเปิดพอร์ตมักขาดครึ่งๆ กลางๆ ข้ามไป
         wsHandleLine(line);
       }
@@ -955,7 +957,7 @@ async function wsConnect(){
   if (!wsSupported) throw new Error(t('eNoWebSerial'));
   const port = await navigator.serial.requestPort();        // ต้องมาจากการกดปุ่ม: เบราว์เซอร์เปิดหน้าต่างให้เลือกพอร์ต
   await port.open({baudRate: WS_BAUD});
-  Object.assign(ws, {running: true, port, latest: null, dirty: false, bad: 0, lastRaw: ''});
+  Object.assign(ws, {running: true, port, latest: null, dirty: false, bad: 0, lastRaw: '', bytes: 0, ok: 0});
   ws.reader = port.readable.getReader();
   haptic.writer = port.writable ? port.writable.getWriter() : null;
   haptic.pending = null; haptic.last = null;
@@ -1064,6 +1066,12 @@ function encRender(){
       : encState.bad_lines > 0 ? t('eBadLines') + ' ' + JSON.stringify(encState.last_raw)
       : t('eNoBytes');
   } else diag.hidden = true;
+  if (ws.running && !live) {      // วินิจฉัยจากฝั่งเบราว์เซอร์เอง: เปิดพอร์ตแล้วแต่ยังไม่มีข้อมูลสดขึ้นเซิร์ฟเวอร์
+    diag.hidden = false;
+    diag.textContent = ws.bytes === 0 ? t('eWsNoBytes')
+      : ws.ok === 0 ? t('eWsBadFmt') + ' ' + JSON.stringify(ws.lastRaw)
+      : t('eWsGood') + ' ' + ws.bytes + ' ' + t('eWsBytes') + ', ' + ws.ok + ' ' + t('eWsOkLines');
+  }
 
   const rad = {}, netCounts = {};
   ENC_JOINTS.forEach(([k]) => {
