@@ -22,8 +22,7 @@
   const RAD = Math.PI / 180;
   // เอาต์พุต Trig Protocol 3 = แรงดัน V ค่าเดียว 0-3.3 V: V = |tau_total| / TAU_FULL_SCALE * V_MAX (ตัดที่ V_MAX) ต้องตรงกับ tissue_model.py
   // ระยะเข็ม z (mm) = 3·C·D / 400  (C = counts เอนโค้ดเดอร์สไลด์หลังหักศูนย์, D = Pulley PD mm) ต้องตรงกับ tissue_model.py
-  // ⚠️ PULLEY_PD_MM เป็นค่า placeholder (ยังไม่ทราบค่าจริง) ต้องแก้เป็นค่าจริงก่อนใช้กับฮาร์ดแวร์ และให้ตรงกับ PULLEY_PD_MM ใน tissue_model.py
-  const PULLEY_PD_MM = 20.0;
+  const PULLEY_PD_MM = 19.1;   // ค่าจริงของพูลเลย์ (mm) ต้องตรงกับ PULLEY_PD_MM ใน tissue_model.py
   const V_MAX = 3.3, TAU_FULL_SCALE = 1.0;   // TAU_FULL_SCALE = แรงบิด (N·m) ที่ทำให้เต็มสเกล เป็นค่าตั้งต้นสำหรับทดลอง ปรับให้ตรงกับไดรเวอร์จริง
 
   /** ข้อความตัวเลขแบบเดียวกับ str(float) ของ Python ("12.0", "1e-05") เพื่อให้คำสั่งที่ส่งบอร์ดเหมือน serial_bridge.py ทุกไบต์ */
