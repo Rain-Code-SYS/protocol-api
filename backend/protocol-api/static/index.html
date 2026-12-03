@@ -1121,6 +1121,61 @@ function mechPoints(thY, thP, zMm){   // zMm = ระยะเข็ม z จา
   }
   return m;
 }
+// ---- โมเดลเข็ม (ใช้ร่วมกันระหว่างหน้า Simulation และหน้า Settings) ----
+// ปลายเข็มอยู่ที่ origin ชี้ +Y ตัวเข็มยื่นไปทาง -Y: เข็ม (r 1.6 mm ยาว 90 mm) + กระบอกฉีดยา (r 9 mm ยาว 70 mm) + ท้ายกระบอก (r 3.5 mm ยาว 50 mm)
+function buildNeedleModel(){
+  const needle = new THREE.Group(), nm = new THREE.MeshPhongMaterial({color: 0xffffff});
+  const hubMat = new THREE.MeshPhongMaterial({color: 0xcfe3ff, transparent: true, opacity: 0.8});
+  const cyl = (r, len, yc, m) => { const c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 12), m); c.position.y = yc; needle.add(c); };
+  cyl(0.0016, 0.09, -0.045, nm); cyl(0.009, 0.07, -0.125, hubMat); cyl(0.0035, 0.05, -0.185, nm);
+  return {needle, nm, hubMat};
+}
+// ---- หน้า Settings: วาดเข็มด้วยโมเดลเดียวกับหน้า Simulation ทับภาพกลไก (ใช้ WebGL; ถ้าใช้ไม่ได้จะกลับไปวาดเส้นแบบเดิม) ----
+const SET_NEEDLE_SCALE = 1;   // ย่อ/ขยายโมเดลเข็มเฉพาะหน้า Settings (1 = ขนาดจริงเท่าหน้า Simulation)
+const setGLs = {};            // id ของ canvas -> {renderer, scene, camera, ...} | false = สร้างไม่ได้
+function setInitGL(id){
+  if (id in setGLs) return setGLs[id];
+  setGLs[id] = false;
+  if (typeof THREE === 'undefined') return false;
+  try {
+    const renderer = new THREE.WebGLRenderer({alpha: true, antialias: true, preserveDrawingBuffer: true});
+    renderer.setPixelRatio(1); renderer.setClearColor(0x000000, 0);
+    const scene = new THREE.Scene();
+    scene.add(new THREE.AmbientLight(0xffffff, 0.75));
+    const sun = new THREE.DirectionalLight(0xffffff, 0.8); sun.position.set(-1, -1.5, 2); scene.add(sun);
+    const model = buildNeedleModel(); model.needle.scale.setScalar(SET_NEEDLE_SCALE); scene.add(model.needle);
+    setGLs[id] = Object.assign(model, {renderer, scene, camera: new THREE.OrthographicCamera(-1, 1, 1, -1, 0.001, 10), m4: new THREE.Matrix4(),
+      vr: new THREE.Vector3(), vu: new THREE.Vector3(), vz: new THREE.Vector3(), vd: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0), warned: false});
+  } catch (e) { console.warn('[Settings] WebGL ใช้ไม่ได้ จะวาดเข็มเป็นเส้นแบบเดิม:', e); }
+  return setGLs[id];
+}
+function setNeedleColors(G){   // ธีมสว่าง: เข็มสีขาวจะกลืนกับพื้น จึงใช้โทนเข้มขึ้น
+  let light = false;
+  try { const c = new THREE.Color((getComputedStyle(document.documentElement).getPropertyValue('--text') || '').trim()); light = (0.299 * c.r + 0.587 * c.g + 0.114 * c.b) < 0.5; } catch (e) {}
+  G.nm.color.setHex(light ? 0x59616d : 0xffffff); G.hubMat.color.setHex(light ? 0x7fa6dd : 0xcfe3ff);
+}
+// มุมมองเดียวกับภาพกลไก 2D เป๊ะ (orthographic): r = แกนขวาของจอ, u = แกนบนของจอ, sc = พิกเซลต่อเมตร, cen = จุดกึ่งกลางภาพ
+function drawNeedle3d(id, g, m, w, h, cvW, cvH, sc, cen, r, u){
+  const G = setInitGL(id); if (!G) return false;
+  try {
+    const rc = G.renderer.domElement;
+    if (rc.width !== cvW || rc.height !== cvH) G.renderer.setSize(cvW, cvH, false);
+    setNeedleColors(G);
+    G.vr.set(r[0], r[1], r[2]); G.vu.set(u[0], u[1], u[2]); G.vz.crossVectors(G.vr, G.vu);
+    G.m4.makeBasis(G.vr, G.vu, G.vz);
+    const cam = G.camera;
+    cam.quaternion.setFromRotationMatrix(G.m4);
+    cam.position.set(cen[0], cen[1], cen[2]).addScaledVector(G.vz, 1);
+    cam.left = -w / (2 * sc); cam.right = w / (2 * sc); cam.top = h / (2 * sc); cam.bottom = -h / (2 * sc);
+    cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
+    G.vd.set(m.rail[1][0] - m.rail[0][0], m.rail[1][1] - m.rail[0][1], m.rail[1][2] - m.rail[0][2]).normalize();   // ทิศเข็ม = ทิศราง
+    G.needle.position.set(m.tip[0], m.tip[1], m.tip[2]);                                                          // ปลายเข็ม = จุด tip ของกลไก
+    G.needle.quaternion.setFromUnitVectors(G.up, G.vd);                                                           // เหมือนหน้า Simulation: +Y -> ทิศเข็ม
+    G.renderer.render(G.scene, cam);
+    g.drawImage(rc, 0, 0, w, h);
+    return true;
+  } catch (e) { if (!G.warned) { G.warned = true; console.warn('[Settings] วาดเข็ม 3D ไม่ได้:', e); } return false; }
+}
 function drawView(v, m){
   const cv = $(v.id), dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
   if (!w || !h) return;
@@ -1146,9 +1201,11 @@ function drawView(v, m){
   line(m.pulley, '#8a8f98', 3);
   line(m.rail, '#16b8d4', 2, [2, 4]);
   line(m.skin, '#1a9c4b', 3);
-  line(m.belt, '#f08c00', 3);
-  const [tx, ty] = P(m.tip);
-  g.beginPath(); g.arc(tx, ty, 5, 0, 2 * Math.PI); g.fillStyle = '#d23b3b'; g.fill();
+  if (!drawNeedle3d(v.id, g, m, w, h, cv.width, cv.height, sc, cen, r, u)) {   // วาดเข็มด้วยโมเดลเดียวกับหน้า Simulation; ถ้าไม่ได้ใช้ภาพเส้นแบบเดิม
+    line(m.belt, '#f08c00', 3);
+    const [tx, ty] = P(m.tip);
+    g.beginPath(); g.arc(tx, ty, 5, 0, 2 * Math.PI); g.fillStyle = '#d23b3b'; g.fill();
+  }
 }
 
 // ---- Simulation page (three.js) ----
@@ -1305,9 +1362,7 @@ function simInitGL(){
   target.add(new THREE.Mesh(new THREE.TorusGeometry(0.014, 0.0016, 8, 28), new THREE.MeshBasicMaterial({color: 0xf0b44c})));
   const guide = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, 0.16)]), new THREE.LineDashedMaterial({color: 0x34d27b, dashSize: 0.01, gapSize: 0.008}));
   guide.computeLineDistances(); target.add(guide); scene.add(target);
-  const needle = new THREE.Group(), nm = new THREE.MeshPhongMaterial({color: 0xffffff});
-  const cyl = (r, len, yc, m) => { const c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 12), m); c.position.y = yc; needle.add(c); };
-  cyl(0.0016, 0.09, -0.045, nm); cyl(0.009, 0.07, -0.125, new THREE.MeshPhongMaterial({color: 0xcfe3ff, transparent: true, opacity: 0.8})); cyl(0.0035, 0.05, -0.185, nm);
+  const {needle, nm} = buildNeedleModel();   // โมเดลเข็มเดียวกับหน้า Settings (ดู buildNeedleModel)
   scene.add(needle);   // ปลายเข็มอยู่ที่ origin ของกลุ่ม ชี้ +Y
   const mline = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({color: 0xffd166}));
   mline.frustumCulled = false; scene.add(mline);
