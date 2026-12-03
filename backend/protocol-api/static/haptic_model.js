@@ -22,6 +22,9 @@
   const RAD = Math.PI / 180;
   // เอาต์พุต Trig Protocol 3 = แรงดัน V ค่าเดียว 0-3.3 V: V = |tau_total| / TAU_FULL_SCALE * V_MAX (ตัดที่ V_MAX) ต้องตรงกับ tissue_model.py
   // ระยะเข็ม z (mm) = 3·C·D / 400  (C = counts เอนโค้ดเดอร์สไลด์หลังหักศูนย์, D = Pulley PD mm) ต้องตรงกับ tissue_model.py
+  // true = ปุ่ม Set Zero ของ Slider ตั้งตอน "แทงเข็มสุด" (C = 0 คือเข็มสุด, ถอยกลับ C เป็นลบ; สมมติว่าแทงเข็มแล้ว counts เพิ่ม)
+  // false = ตั้งตอนเข็มถอยสุดแบบเดิม (C = 0 คือถอยสุด)
+  const SLIDER_ZERO_AT_FULL_INSERTION = true;
   const PULLEY_PD_MM = 19.1;   // ค่าจริงของพูลเลย์ (mm) ต้องตรงกับ PULLEY_PD_MM ใน tissue_model.py
   const V_MAX = 3.3, TAU_FULL_SCALE = 1.0;   // TAU_FULL_SCALE = แรงบิด (N·m) ที่ทำให้เต็มสเกล เป็นค่าตั้งต้นสำหรับทดลอง ปรับให้ตรงกับไดรเวอร์จริง
 
@@ -201,7 +204,12 @@
       const counts = {enc1, enc2, enc3};
       const ax = this.axes.theta2;
       if (!(ax.channel in counts)) throw new Error("แกน 'theta2' ชี้ไปที่ช่อง '" + ax.channel + "' ซึ่งไม่มี");
-      return ax.sign * (counts[ax.channel] - ax.zero_counts);
+      return ax.sign * (counts[ax.channel] - ax.zero_counts) + this.sliderFullCounts();   // ตั้งศูนย์ตอนแทงสุด: บวก counts ของระยะแทงสุดกลับ ให้สูตรเดิม (z = 0 คือถอยสุด) ใช้ต่อได้
+    }
+
+    /** counts ของสไลด์ ณ ตำแหน่งแทงเข็มสุด (z = free_before + needle_stroke = 60 mm) ; 0 ถ้าตั้งศูนย์ตอนถอยสุด */
+    sliderFullCounts() {
+      return SLIDER_ZERO_AT_FULL_INSERTION ? (this.free_before + this.needle_stroke) * 1000.0 * 400.0 / (3.0 * this.pulley_pd_mm) : 0.0;
     }
 
     /** ระยะเข็มจากตำแหน่งถอยสุด z (mm) = 3·C·D / 400 */
@@ -275,6 +283,7 @@
   HapticModel.AGE_SKIN_PROFILES = AGE_SKIN_PROFILES;
   HapticModel.pyFloat = pyFloat;
   HapticModel.PULLEY_PD_MM = PULLEY_PD_MM;
+  HapticModel.SLIDER_ZERO_AT_FULL_INSERTION = SLIDER_ZERO_AT_FULL_INSERTION;
   HapticModel.V_MAX = V_MAX; HapticModel.TAU_FULL_SCALE = TAU_FULL_SCALE;
   /** คำสั่งปล่อยแรง: V = 0 ใช้ตอนหยุดแรงสะท้อนกลับ/ตัดการเชื่อมต่อ */
   HapticModel.RELEASE_COMMAND = '0.0';
