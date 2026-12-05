@@ -17,14 +17,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "haptic_vectors.json")
 
 DEFAULT_CONFIG = {
-    "Joint_YAW": {"encoder_id": "Enc_2", "cpr": 1600, "offset": 0, "home_val": 0.0, "invert": False},
-    "Joint_PITCH": {"encoder_id": "Enc_3", "cpr": 1600, "offset": 0, "home_val": 90.0, "invert": False},
+    "Joint_YAW": {"encoder_id": "Enc_3", "cpr": 1600, "offset": 0, "home_val": 0.0, "invert": False},
+    "Joint_PITCH": {"encoder_id": "Enc_2", "cpr": 1600, "offset": 0, "home_val": 90.0, "invert": False},
     "Linear_INS": {"encoder_id": "Enc_1", "cpr": 1600, "offset": 0, "home_val": -10.0, "invert": False},
 }
 CUSTOM_CONFIG = {
-    "Joint_YAW": {"encoder_id": "Enc_3", "cpr": 1600, "offset": 40, "home_val": 15.0, "invert": True},
+    "Joint_YAW": {"encoder_id": "Enc_2", "cpr": 1600, "offset": 40, "home_val": 15.0, "invert": True},
     "Joint_PITCH": {"encoder_id": "Enc_1", "cpr": 2000, "offset": -30, "home_val": 90.0, "invert": False},
-    "Linear_INS": {"encoder_id": "Enc_2", "cpr": 1600, "offset": 667, "home_val": -10.0, "invert": True},
+    "Linear_INS": {"encoder_id": "Enc_3", "cpr": 1600, "offset": 667, "home_val": -10.0, "invert": True},
 }
 FLOATS = [0.0, 0.5, 12.0, 1.505, 0.1 + 0.2, 1e-5, 2.5e-5, 0.0001, 0.00012345, 1.5e-7, 5e-324, 100.0,
           123456789.125, 1e15, 999999999999999.9, 1e16, 1.2345678901234567e17, 1e22, 1.7976931348623157e308]
