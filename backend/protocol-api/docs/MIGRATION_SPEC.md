@@ -19,14 +19,14 @@ Firmware ชุดใหม่ (STM32, USART2 2 Mbps) คำนวณแรง�
 - Set Zero: offset = raw − home_counts; Yaw/Pitch home_counts = round(home_deg/360·cpr); Linear θ=2·home_mm/D → counts = round(θ/2π·cpr)
 - Transform: pitch รอบ y แล้ว yaw รอบ z — `x1=x·cp+z·sp, z1=−x·sp+z·cp`; `x2=x1·cy−y1·sy, y2=x1·sy+y1·cy`; pivot (0,0,L_offset=0.01 m), ปลายเข็ม (0,0,L_offset+x) → R = Rz(yaw)·Ry(pitch) รอบจุดกำเนิด
 - Pitch วัดจากแกนดิ่ง z (เข็มขนานพื้น = 90°), ตัวอย่าง config: Pitch home_val=90, offset 499
-- Mapping: Enc_1=Linear_INS (TIM2 32-bit), Enc_2=Joint_YAW (TIM3), Enc_3=Joint_PITCH (TIM4)
+- Mapping (ค่าเริ่มต้นปัจจุบัน — สลับจาก reference ตาม §12): Enc_1=Linear_INS (TIM2 32-bit), Enc_3=Joint_YAW, Enc_2=Joint_PITCH (reference เดิม: Enc_2=Joint_YAW (TIM3), Enc_3=Joint_PITCH (TIM4))
 - ความลึกจากผิวหนัง x = needle_mm/1000 − free_before (คงเดิม ตรวจกับสูตรใหม่)
 - ค่าคงที่แหล่งเดียว: D=19.01, CPR=1600, L_OFFSET=0.01 (Python เป็นต้นทาง; JS สร้างค่าตรงกัน + เทสต์ล็อก)
 
 ## 4. สคีมา config ใหม่ + migration
 ```
-{ "Joint_YAW":   {encoder_id:"Enc_2", cpr:1600, offset:int, home_val:0.0},
-  "Joint_PITCH": {encoder_id:"Enc_3", cpr:1600, offset:int, home_val:90.0},
+{ "Joint_YAW":   {encoder_id:"Enc_3", cpr:1600, offset:int, home_val:0.0},
+  "Joint_PITCH": {encoder_id:"Enc_2", cpr:1600, offset:int, home_val:90.0},
   "Linear_INS":  {encoder_id:"Enc_1", cpr:1600, offset:int, home_val:0.0} }
 ```
 - API: `PUT /encoder/config` รับ home_val; `POST /encoder/zero/{joint}` รับ `{home_val?}` ตอบ `{offset, home_val, value(deg|mm)}`; `GET /encoder/state` เพิ่ม live deg/mm ต่อข้อต่อ + force/volt/dac/duty/pwm + rtt_ms
@@ -126,3 +126,9 @@ Definition of Done / verification:
 6. Trig3: `HAPTIC_SEND_V` ค่าเริ่มต้นปิด + toggle ใน Settings — ตกลง
 7. D=19.01 และนิยามศูนย์ Linear ใหม่ — ตกลง
 8. ใช้ branch `feat/lowlvl-sync` ที่มีอยู่ (ปัจจุบันอยู่บนนี้ working tree สะอาด)
+
+## 12. Decision: encoder mapping swapped vs reference (yaw=Enc_3, pitch=Enc_2)
+- ค่าเริ่มต้น: Joint_YAW = Enc_3, Joint_PITCH = Enc_2, Linear_INS = Enc_1 (reference: yaw=Enc_2, pitch=Enc_3) — ต่างจาก reference โดยตั้งใจ
+- เหตุผล: วัดจากเครื่องจริง (การเดินสาย encoder บนอุปกรณ์จริงสลับกัน)
+- ใช้ทั้ง tissue_model.py, static/haptic_model.js, encoder_service.py DEFAULT_CONFIG, encoder_config.json; เทสต์ล็อกไว้ (tests/test_encoder_config_link.py DefaultMappingLockTests, tests/haptic_model.test.js)
+- ข้อสังเกต (ยังไม่ยืนยัน): ทิศของ yaw ดูเหมือนกลับด้านเมื่อเทียบกับ reference (ค่า counts ลดลงเมื่อหมุนทวนเข็ม CCW) อาจต้องเปิด Invert ของ Joint_YAW
