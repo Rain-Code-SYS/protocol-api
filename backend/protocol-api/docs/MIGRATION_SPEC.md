@@ -152,3 +152,10 @@ Definition of Done / verification:
 - Recommendation: re-check later with a second independent reference (second inclinometer/protractor, or a known mechanical stop) before changing yaw/pitch cpr.
 - Saved configs with an explicit pitch invert=false keep it until changed in Settings (re-Set Zero needed).
 - Lock tests: tests/test_encoder_config_link.py PitchInvertDefaultTests, tests/haptic_model.test.js (default invert flags; 449-count span = +101.0 deg). Fake board: Trajectory.insertion pitch args are bend counts, Enc_2 carries the negative.
+
+### §14.1 ข้อมูลวัด pitch ด้วยเครื่องวัดมุม (ผู้ใช้, อ้างอิงแนวระดับ/ขนานพื้นโลก)
+- นิยาม: pitch (จากแกนดิ่ง) = 90° + ค่าที่เครื่องวัดมุมอ่าน (ก้ม = ปลายเข็มต่ำลง = อ่านบวก) — ข้อสมมติ: ด้านที่ทาบเครื่องวัดมุมขนานกับแกนเข็ม
+- จุดวัด (e2 = Enc_2): เงยสุด -39.9° ↔ -1 | ขนานพื้น 0.0° ↔ -174 | ก้มสุด +66.65° ↔ -450
+- ความชัน: เงย→ขนาน 4.336 counts/deg, ขนาน→ก้ม 4.141 counts/deg (เฉลี่ย 4.214; cpr 1600 = 4.444) — ไม่เป็นเส้นตรงเป๊ะ ±1° ที่จุดกลาง
+- ที่ cpr 1600 และอ้างอิงท่าขนาน: ก้มสุดคลาด -4.5°, เงยสุดคลาด -1.0°; ที่ cpr 1517: ±1.2° — ผู้ใช้เลือกคง 1600 (ตัดสินใจใหม่ได้ภายหลัง)
+- Set Zero ที่ท่าขนานพื้น: home_val = 90, invert=true → offset = raw + 400 = 226 (เครื่องนี้, ตอนวัด)
