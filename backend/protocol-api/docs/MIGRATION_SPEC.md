@@ -131,4 +131,4 @@ Definition of Done / verification:
 - ค่าเริ่มต้น: Joint_YAW = Enc_3, Joint_PITCH = Enc_2, Linear_INS = Enc_1 (reference: yaw=Enc_2, pitch=Enc_3) — ต่างจาก reference โดยตั้งใจ
 - เหตุผล: วัดจากเครื่องจริง (การเดินสาย encoder บนอุปกรณ์จริงสลับกัน)
 - ใช้ทั้ง tissue_model.py, static/haptic_model.js, encoder_service.py DEFAULT_CONFIG, encoder_config.json; เทสต์ล็อกไว้ (tests/test_encoder_config_link.py DefaultMappingLockTests, tests/haptic_model.test.js)
-- ข้อสังเกต (ยังไม่ยืนยัน): ทิศของ yaw ดูเหมือนกลับด้านเมื่อเทียบกับ reference (ค่า counts ลดลงเมื่อหมุนทวนเข็ม CCW) อาจต้องเปิด Invert ของ Joint_YAW
+- ยืนยันทิศ yaw แล้ว (ผู้ใช้): หมุนฐาน **ตามเข็มนาฬิกา** (มองจากด้านบน) ได้ Enc_3 ลดลง 147 counts (-33.1°) ซึ่งตรงกับ reference (yaw บวก = ทวนเข็ม) → Joint_YAW **ไม่ต้อง Invert** (ข้อสันนิษฐาน: มองจากด้านบน). pitch (Enc_2) ยังไม่ได้ทดสอบแยกแกน
