@@ -31,8 +31,10 @@ AGE_SKIN_PROFILES: Dict[int, Dict[str, Any]] = {
 # 🔩 ค่าคงที่แหล่งเดียว (Python เป็นต้นทาง, static/haptic_model.js ใช้ชื่อเดียวกัน, tests/haptic_vectors.json ล็อกให้ตรง)
 #   อ้างอิง reference/low-lvl: encoder_debugger.py (D, cpr, L_offset) และ needle_haptic.c:12-29 (haptic_params)
 # =============================================================================
-PULLEY_PD_MM = 19.01     # D: เส้นผ่านศูนย์กลางพิตช์พูลเลย์ (mm) | linear_mm = theta * D / 2 (1600 counts = pi*D = 59.72 mm)
-ENC_CPR = 1600           # counts ต่อรอบ (หลัง x4) ทุกแกน
+PULLEY_PD_MM = 19.01     # D: เส้นผ่านศูนย์กลางพิตช์พูลเลย์ (mm) | linear_mm = theta * D / 2 (Linear: 2400 counts = pi*D = 59.72 mm)
+ENC_CPR = 1600           # counts ต่อรอบ (หลัง x4) ของ yaw/pitch (ยังไม่ยืนยันกับเครื่องจริง)
+# Linear ต่างจาก reference: encoder E38-S6-600 (600 PPR x4 = 2400 counts/rev) -> 0.024884 mm/count (วัดจริง ~1731 counts = 43.1 mm)
+LINEAR_CPR = 2400
 L_OFFSET_M = 0.01        # ระยะ pivot -> จุดเริ่มเข็มบนแกน z (m)
 # เกณฑ์ชั้นเนื้อเยื่อ = haptic_params ของ firmware (mm) host ใช้ตรวจ touch / ปอด / คะแนน เท่านั้น ไม่ใช้คำนวณแรงของบอร์ด
 HAPTIC_X_P = 4.0         # ผิวหนังขาด
@@ -167,12 +169,12 @@ class TissueResistanceModel:
         self.k_lung = 400.0          # ความแข็งเนื้อปอด (N/m)
         self.gamma_lung = 0.5        # สัดส่วนแรงเหลือเมื่อถอยเข็มออกจากปอด (0.0 - 1.0)
 
-        # --- เอนโค้ดเดอร์ (DATA;ts;enc1;enc2;enc3;...) ตรงกับ reference: Enc_1 = Linear_INS, Enc_3 = Joint_YAW, Enc_2 = Joint_PITCH (สลับจาก reference ตามการเดินสายเครื่องจริง), cpr 1600 ---
+        # --- เอนโค้ดเดอร์ (DATA;ts;enc1;enc2;enc3;...) ตรงกับ reference: Enc_1 = Linear_INS, Enc_3 = Joint_YAW, Enc_2 = Joint_PITCH (สลับจาก reference ตามการเดินสายเครื่องจริง), cpr yaw/pitch 1600, Linear 2400 ---
         # แก้ในหน้า Settings (Set Zero / home_val / invert / สลับเอนโค้ดเดอร์) แล้วเรียก apply_encoder_config_from_api() ซิงก์ให้ตรงกัน
         self.axes: Dict[str, AxisCalibration] = {
             "yaw": AxisCalibration("enc3", home_val=DEFAULT_HOME["Joint_YAW"]),
             "pitch": AxisCalibration("enc2", home_val=DEFAULT_HOME["Joint_PITCH"]),
-            "linear": AxisCalibration("enc1", home_val=DEFAULT_HOME["Linear_INS"]),
+            "linear": AxisCalibration("enc1", cpr=float(LINEAR_CPR), home_val=DEFAULT_HOME["Linear_INS"]),
         }
         self.last_step: Optional[Dict[str, float]] = None   # ผลของ step() ล่าสุด (ไว้ให้เทสต์/ดีบัก)
         self.send_v = SEND_V   # True = process_encoder คืนคำสั่ง V (Trig3) | False (ค่าเริ่มต้น) = คืน None
@@ -564,7 +566,7 @@ if __name__ == "__main__":
     model = TissueResistanceModel()
 
     # ตัวอย่างทดสอบ: ข้อความจากเอนโค้ดเดอร์ "timestamp(ms);enc1;enc2;enc3"
-    # enc1 = Linear (cpr 1600, offset 0 → 100 counts = 3.73 mm) ค่าจริงต้องตั้ง offset/home_val ใน model.axes (Set Zero) ก่อน
+    # enc1 = Linear (cpr 2400, offset 0 → 100 counts = 2.49 mm) ค่าจริงต้องตั้ง offset/home_val ใน model.axes (Set Zero) ก่อน
     test_input = "1000;100;0;0"
     output_cmd = model.process_telemetry(test_input)   # None เมื่อ send_v ปิด (ค่าเริ่มต้น)
 

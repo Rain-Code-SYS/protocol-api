@@ -14,6 +14,7 @@ const closeArr = (a, b, tol = 1e-9) => a.length === b.length && a.every((v, i) =
 test('constants match the contract', () => {
   assert.equal(HapticModel.PULLEY_PD_MM, 19.01);
   assert.equal(HapticModel.ENC_CPR, 1600);
+  assert.equal(HapticModel.LINEAR_CPR, 2400);
   assert.equal(HapticModel.L_OFFSET_M, 0.01);
   assert.equal(HapticModel.HAPTIC_X_P, 4.0);
   assert.equal(HapticModel.HAPTIC_X_TRANS, 12.0);
@@ -22,28 +23,31 @@ test('constants match the contract', () => {
   assert.deepEqual(HapticModel.DEFAULT_HOME, {Joint_YAW: 0.0, Joint_PITCH: 90.0, Linear_INS: -10.0});
   assert.equal(vectors.constants.PULLEY_PD_MM, HapticModel.PULLEY_PD_MM);
   assert.equal(vectors.constants.ENC_CPR, HapticModel.ENC_CPR);
+  assert.equal(vectors.constants.LINEAR_CPR, HapticModel.LINEAR_CPR);
   assert.equal(HapticModel.SLIDER_ZERO_AT_FULL_INSERTION, undefined);
   assert.equal(new HapticModel().sliderFullCounts, undefined);
 });
 
-test('hand calc: 1600 counts = pi*19.01 mm = 59.72 mm, 400 counts = 90 deg', () => {
-  assert.ok(Math.abs(HapticModel.linearMm(1600) - 59.72) < 0.005);
-  assert.ok(close(HapticModel.linearMm(1600), Math.PI * 19.01));
+test('hand calc: Linear 2400 counts = pi*19.01 mm = 59.72 mm, 1731 counts = 43.08 mm, 400 yaw/pitch counts = 90 deg', () => {
+  const L = HapticModel.LINEAR_CPR;
+  assert.ok(Math.abs(HapticModel.linearMm(2400, 0, L) - 59.72) < 0.005);
+  assert.ok(close(HapticModel.linearMm(2400, 0, L), Math.PI * 19.01));
+  assert.ok(Math.abs(HapticModel.linearMm(1731, 0, L) - 43.08) < 0.01);
   assert.ok(close(HapticModel.jointValue('Joint_YAW', 400), 90.0));
   assert.ok(close(HapticModel.jointValue('Joint_PITCH', 400 + 100, 100), 90.0));       // offset หักก่อน
   assert.ok(close(HapticModel.jointValue('Joint_YAW', 400, 0, 1600, true), -90.0));    // invert
-  assert.ok(close(HapticModel.linearMm(-268), -268 * Math.PI * 19.01 / 1600));
-  assert.ok(Math.abs(HapticModel.linearMm(-268) + 10.0) < 0.004);
+  assert.ok(close(HapticModel.linearMm(-402, 0, L), -402 * Math.PI * 19.01 / 2400));
+  assert.ok(Math.abs(HapticModel.linearMm(-402, 0, L) + 10.0) < 0.004);
 });
 
 test('hand calc: home counts', () => {
-  assert.equal(HapticModel.homeCounts('Linear_INS', -10), -268);
+  assert.equal(HapticModel.homeCounts('Linear_INS', -10, HapticModel.LINEAR_CPR), -402);
   assert.equal(HapticModel.homeCounts('Joint_PITCH', 90), 400);
   assert.equal(HapticModel.homeCounts('Joint_YAW', 0), 0);
   assert.equal(HapticModel.homeCounts('Joint_YAW', 180), 800);
   assert.equal(HapticModel.homeCounts('Linear_INS', 0), 0);
-  assert.equal(HapticModel.offsetForZero(1000, -268, false), 1268);
-  assert.equal(HapticModel.offsetForZero(1000, -268, true), 732);
+  assert.equal(HapticModel.offsetForZero(1000, -402, false), 1402);
+  assert.equal(HapticModel.offsetForZero(1000, -402, true), 598);
   assert.equal(HapticModel.pyRound(0.5), 0);   // Python round(): ปัดครึ่งไปเลขคู่
   assert.equal(HapticModel.pyRound(1.5), 2);
   assert.equal(HapticModel.pyRound(-2.5), -2);
@@ -80,12 +84,12 @@ test('default Linear home gives depth -10 mm, offset zero at hard stop gives x =
   m.applyEncoderConfig({
     Joint_YAW: {encoder_id: 'Enc_3', cpr: 1600, offset: 0, home_val: 0, invert: false},
     Joint_PITCH: {encoder_id: 'Enc_2', cpr: 1600, offset: 0, home_val: 90, invert: false},
-    Linear_INS: {encoder_id: 'Enc_1', cpr: 1600, offset: 1268, home_val: -10, invert: false},
+    Linear_INS: {encoder_id: 'Enc_1', cpr: 2400, offset: 1402, home_val: -10, invert: false},
   });
-  const p = m.pose(1000, 400, 0);   // enc1 = raw 1000 -> net -268 -> -10 mm
+  const p = m.pose(1000, 400, 0);   // enc1 = raw 1000 -> net -402 -> -10 mm
   assert.ok(Math.abs(p.depth_mm + 10) < 0.004);
   assert.ok(close(p.pitch_deg, 90.0));
-  assert.equal(m.pose(1268, 400, 0).depth_mm, 0);            // net 0 -> skin
+  assert.equal(m.pose(1402, 400, 0).depth_mm, 0);            // net 0 -> skin
 });
 
 test('default encoder mapping is yaw=Enc_3, pitch=Enc_2, linear=Enc_1 (INTENTIONALLY differs from the reference, which has yaw=Enc_2/pitch=Enc_3; measured on the real device)', () => {
@@ -94,14 +98,14 @@ test('default encoder mapping is yaw=Enc_3, pitch=Enc_2, linear=Enc_1 (INTENTION
     {yaw: 'enc3', pitch: 'enc2', linear: 'enc1'});
   const j = m.jointValues(0, 400, 200);   // enc2 = pitch 90 deg, enc3 = yaw 45 deg
   assert.ok(close(j.pitch_deg, 90.0) && close(j.yaw_deg, 45.0));
-  assert.ok(close(m.jointValues(1600, 0, 0).linear_mm, 59.72, 0.01));
+  assert.ok(close(m.jointValues(2400, 0, 0).linear_mm, 59.72, 0.01));
 });
 
 test('Trig3 is off by default: state still computed, no command', () => {
   const m = new HapticModel();
   assert.equal(m.send_v, false);
   assert.equal(m.processEncoder(1000, 0, 0, 0), null);
-  const touch = m.processEncoder(1010, 600, 0, 0);   // 22.4 mm deep
+  const touch = m.processEncoder(1010, 900, 0, 0);   // 900 counts = 22.4 mm deep
   assert.equal(touch, null);
   assert.ok(m.x_max > 0.02);
   m.setSendV(true);
@@ -161,3 +165,9 @@ for (const kase of vectors.cases) {
     assert.ok(samples > 300);
   });
 }
+
+// Lock: Linear differs from the reference (E38-S6-600 encoder, 600 PPR x4 = 2400 counts/rev); yaw/pitch stay 1600 (unverified)
+test('default cpr is locked: Linear 2400, yaw/pitch 1600', () => {
+  const m = new HapticModel();
+  assert.deepEqual({yaw: m.axes.yaw.cpr, pitch: m.axes.pitch.cpr, linear: m.axes.linear.cpr}, {yaw: 1600, pitch: 1600, linear: 2400});
+});

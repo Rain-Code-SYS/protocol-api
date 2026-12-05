@@ -22,8 +22,9 @@
   const AXIS_JOINTS = {yaw: 'Joint_YAW', pitch: 'Joint_PITCH', linear: 'Linear_INS'};
   const RAD = Math.PI / 180;
   // ค่าคงที่แหล่งเดียว: ชื่อ/ค่าเดียวกับ tissue_model.py (Python เป็นต้นทาง ล็อกด้วย tests/haptic_vectors.json)
-  const PULLEY_PD_MM = 19.01;     // D (mm) | linear_mm = theta * D / 2  (1600 counts = pi*D = 59.72 mm)
-  const ENC_CPR = 1600;           // counts ต่อรอบ (หลัง x4)
+  const PULLEY_PD_MM = 19.01;     // D (mm) | linear_mm = theta * D / 2  (Linear: 2400 counts = pi*D = 59.72 mm)
+  const ENC_CPR = 1600;           // counts ต่อรอบ (หลัง x4) ของ yaw/pitch (ยังไม่ยืนยัน)
+  const LINEAR_CPR = 2400;        // Linear: E38-S6-600 (600 PPR x4) ต่างจาก reference
   const L_OFFSET_M = 0.01;        // pivot -> จุดเริ่มเข็มบนแกน z (m)
   const HAPTIC_X_P = 4.0, HAPTIC_X_TRANS = 12.0, HAPTIC_X_PLEURA = 25.0, HAPTIC_DELTA = 1.5;   // mm = haptic_params ของ firmware
   const DEFAULT_HOME = {Joint_YAW: 0.0, Joint_PITCH: 90.0, Linear_INS: -10.0};   // deg, deg, mm (Linear = hard stop -10 mm)
@@ -127,11 +128,11 @@
       this.pulley_pd_mm = PULLEY_PD_MM;   // D: Pulley PD (mm)
       this.k_lung = 400.0;
       this.gamma_lung = 0.5;
-      // --- เอนโค้ดเดอร์ (ตรงกับ reference): Enc_1 = Linear_INS, Enc_3 = Joint_YAW, Enc_2 = Joint_PITCH (สลับจาก reference ตามการเดินสายเครื่องจริง), cpr 1600 ---
+      // --- เอนโค้ดเดอร์ (ตรงกับ reference): Enc_1 = Linear_INS, Enc_3 = Joint_YAW, Enc_2 = Joint_PITCH (สลับจาก reference ตามการเดินสายเครื่องจริง), cpr yaw/pitch 1600, Linear 2400 ---
       this.axes = {
         yaw: {channel: 'enc3', cpr: ENC_CPR, offset: 0, home_val: DEFAULT_HOME.Joint_YAW, invert: false},
         pitch: {channel: 'enc2', cpr: ENC_CPR, offset: 0, home_val: DEFAULT_HOME.Joint_PITCH, invert: false},
-        linear: {channel: 'enc1', cpr: ENC_CPR, offset: 0, home_val: DEFAULT_HOME.Linear_INS, invert: false},
+        linear: {channel: 'enc1', cpr: LINEAR_CPR, offset: 0, home_val: DEFAULT_HOME.Linear_INS, invert: false},
       };
       this.last_step = null;     // ผลของ step() ล่าสุด
       this.send_v = false;       // Trig3 (แรงดัน V) ปิดเป็นค่าเริ่มต้น: processEncoder คืน null จนกว่าจะ setSendV(true)
@@ -312,7 +313,7 @@
   HapticModel.AGE_SKIN_PROFILES = AGE_SKIN_PROFILES;
   HapticModel.pyFloat = pyFloat;
   Object.assign(HapticModel, {
-    PULLEY_PD_MM, ENC_CPR, L_OFFSET_M, HAPTIC_X_P, HAPTIC_X_TRANS, HAPTIC_X_PLEURA, HAPTIC_DELTA,
+    PULLEY_PD_MM, ENC_CPR, LINEAR_CPR, L_OFFSET_M, HAPTIC_X_P, HAPTIC_X_TRANS, HAPTIC_X_PLEURA, HAPTIC_DELTA,
     DEFAULT_HOME, JOINT_UNITS, V_MAX, F_FULL_SCALE_N, ENCODER_CONFIG_AXES,
     theta, linearMm, jointValue, homeCounts, offsetForZero, getTransform, needleTip, pyRound,
   });

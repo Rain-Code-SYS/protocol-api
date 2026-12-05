@@ -38,7 +38,7 @@ class HapticVectorsUpToDate(unittest.TestCase):
         with open(gen.OUT, encoding="utf-8") as f:
             stored = json.load(f)
         self.assertEqual(stored["kinematics"], json.loads(json.dumps(gen.build_kinematics())))
-        self.assertEqual(stored["constants"], {"PULLEY_PD_MM": 19.01, "ENC_CPR": 1600})
+        self.assertEqual(stored["constants"], {"PULLEY_PD_MM": 19.01, "ENC_CPR": 1600, "LINEAR_CPR": 2400})
 
     def test_vectors_exercise_both_send_v_modes_and_nonzero_voltage(self):
         with open(gen.OUT, encoding="utf-8") as f:

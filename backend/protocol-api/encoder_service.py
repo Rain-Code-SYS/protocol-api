@@ -28,7 +28,8 @@ JOINTS = ("Joint_YAW", "Joint_PITCH", "Linear_INS")
 JOINT_UNITS = {"Joint_YAW": "deg", "Joint_PITCH": "deg", "Linear_INS": "mm"}
 LEGACY_JOINT_NAMES = {"Slider_MOTOR": "Linear_INS"}   # รับชื่อเก่าเฉพาะตอน migrate
 PULLEY_PD_MM = 19.01
-ENC_CPR = 1600
+ENC_CPR = 1600          # yaw/pitch (ยังไม่ยืนยัน)
+LINEAR_CPR = 2400       # Linear: encoder E38-S6-600 (600 PPR x4) ต่างจาก reference
 TS_RESET_MARGIN_MS = 1000
 MAX_HOME_ABS = 1e6             # |home_val| สูงสุด (deg/mm) กัน overflow/ค่าเพี้ยน
 PING_PERIOD_S = 0.02            # ~50 Hz
@@ -36,7 +37,7 @@ PING_PERIOD_S = 0.02            # ~50 Hz
 DEFAULT_CONFIG: Dict[str, Dict[str, Any]] = {
     "Joint_YAW": {"encoder_id": "Enc_3", "cpr": ENC_CPR, "offset": 0, "home_val": 0.0, "invert": False},
     "Joint_PITCH": {"encoder_id": "Enc_2", "cpr": ENC_CPR, "offset": 0, "home_val": 90.0, "invert": False},
-    "Linear_INS": {"encoder_id": "Enc_1", "cpr": ENC_CPR, "offset": 0, "home_val": -10.0, "invert": False},
+    "Linear_INS": {"encoder_id": "Enc_1", "cpr": LINEAR_CPR, "offset": 0, "home_val": -10.0, "invert": False},
 }
 
 

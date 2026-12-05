@@ -62,7 +62,7 @@ class ApplyEncoderConfigTests(unittest.TestCase):
     def test_defaults_match_reference(self):
         m = make_model()
         self.assertEqual({a: c.channel for a, c in m.axes.items()}, {"yaw": "enc3", "pitch": "enc2", "linear": "enc1"})
-        self.assertTrue(all(c.cpr == 1600.0 for c in m.axes.values()))
+        self.assertEqual({a: c.cpr for a, c in m.axes.items()}, {"yaw": 1600.0, "pitch": 1600.0, "linear": 2400.0})
 
 
 class LoadersTests(unittest.TestCase):
@@ -140,7 +140,7 @@ class BackendDefaultsTests(unittest.TestCase):
             jv = m.joint_values(777, -333, 1234)
             self.assertAlmostEqual(jv["yaw_deg"], 0.0, places=6)
             self.assertAlmostEqual(jv["pitch_deg"], 90.0, places=6)
-            self.assertAlmostEqual(jv["linear_mm"], home_counts("Linear_INS", -10.0, 1600) * math.pi * 19.01 / 1600, places=6)
+            self.assertAlmostEqual(jv["linear_mm"], home_counts("Linear_INS", -10.0, 2400) * math.pi * 19.01 / 2400, places=6)
 
 
 class AutoSyncTests(unittest.TestCase):

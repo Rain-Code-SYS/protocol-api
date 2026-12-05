@@ -284,11 +284,11 @@ class AxisCalibrationTests(unittest.TestCase):
 
     def test_defaults(self):
         a = AxisCalibration("enc1")
-        self.assertEqual((a.channel, a.cpr, a.offset, a.home_val, a.invert), ("enc1", 1600.0, 0, 0.0, False))
+        self.assertEqual((a.channel, a.cpr, a.offset, a.home_val, a.invert), ("enc1", 1600.0, 0, 0.0, False))   # dataclass default; the model overrides Linear to 2400
 
     def test_default_channel_mapping(self):
         m = TissueResistanceModel()   # linear = enc1, yaw = enc3, pitch = enc2
-        j = m.joint_values(1600, 400, 200)
+        j = m.joint_values(2400, 400, 200)
         self.assertAlmostEqual(j["linear_mm"], 59.72, places=2)
         self.assertAlmostEqual(j["yaw_deg"], 45.0)
         self.assertAlmostEqual(j["pitch_deg"], 90.0)
@@ -307,7 +307,7 @@ class AxisCalibrationTests(unittest.TestCase):
         m = TissueResistanceModel()
         m.axes["linear"].channel = "enc3"
         m.axes["pitch"].channel = "enc1"
-        j = m.joint_values(400, 0, 1600)
+        j = m.joint_values(400, 0, 2400)   # linear (now on enc3) cpr 2400
         self.assertAlmostEqual(j["pitch_deg"], 90.0)
         self.assertAlmostEqual(j["linear_mm"], 59.72, places=2)
 
@@ -326,7 +326,7 @@ class AxisCalibrationTests(unittest.TestCase):
         self.assertAlmostEqual(m.joint_values(raw5, 0, 0)["linear_mm"], 5.0, delta=1e-3)
         self.assertGreaterEqual(m.joint_values(raw5, 0, 0)["linear_mm"], 5.0)
         # hard stop = home_val -10 mm: raw = offset + home_counts
-        self.assertAlmostEqual(m.joint_values(m.axes["linear"].offset - 268 * HI_RES_CPR // 1600, 0, 0)["linear_mm"],
+        self.assertAlmostEqual(m.joint_values(m.axes["linear"].offset - 402 * HI_RES_CPR // 2400, 0, 0)["linear_mm"],
                                -10.0, delta=0.004)
 
 
