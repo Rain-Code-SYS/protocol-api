@@ -15,3 +15,7 @@ Tests: python `venv\Scripts\python.exe -m pytest tests` (fallback `-m unittest d
 
 ## Requests
 (append below)
+
+- [protocol-backend -> calib-zero] encoder_service.py: EncoderStreamReader is now NON-blocking. read_data() still exists (one poll, returns (ts,e1,e2,e3) of latest DATA or None immediately, no blocking wait) so the service loop must sleep ~1-2 ms when it returns None; better switch to poll() (packets DATA 9-tuple / PONG / RAW_OTHER) and queue_ping()/queue_command("RESET_MEM"). Reader ctor no longer sleeps 2 s on connect; `timeout` kwarg kept but unused. Tests in test_encoder_service.py use their own FakeReader.
+- [protocol-backend -> main.py owner] ProtocolSchema (pydantic) lacks `prefix: Optional[str] = None`, so POST /protocols would drop it for firmware_* schemas (protocols.json on disk already has it; GET works). Please add the field. Also deployed DB: new firmware_* ids only appear if protocols.json is (re)loaded.
+- [protocol-backend -> kinematics-core] process_encoder currently returns None by default (Trig3 off); serial_bridge only writes the command when env HAPTIC_SEND_V=1 and result is not None.
