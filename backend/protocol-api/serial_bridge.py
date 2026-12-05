@@ -10,7 +10,7 @@ from typing import Optional
 
 import requests
 
-from encoder_reader import BAUD_RATE, EncoderStreamReader
+from encoder_reader import BAUD_RATE, EncoderStreamReader, env_flag
 from protocol_sdk.client import ProtocolClient
 from tissue_model import TissueResistanceModel
 
@@ -22,7 +22,7 @@ except ImportError:  # ยังไม่ได้ติดตั้ง pyserial
 SERIAL_PORT = 'COM3'   # ปรับเปลี่ยนตามพอร์ตที่ต่อกับ STM32
 API_URL = os.environ.get("API_URL", "http://127.0.0.1:8000").rstrip("/")  # FastAPI backend (ตั้ง API_URL=https://ชื่อ.onrender.com เพื่อชี้ไปเว็บจริง)
 PRINT_EVERY = 10        # สตรีมเร็ว: แสดงผลทุกๆ N ตัวอย่าง กันหน้าจอกวาดช้าจนอ่านไม่ทัน
-SEND_V = os.environ.get("HAPTIC_SEND_V", "0") == "1"  # ส่ง Trig3 (แรงดัน V) กลับบอร์ด: ค่าเริ่มต้นปิด
+SEND_V = env_flag("HAPTIC_SEND_V")  # ส่ง Trig3 (แรงดัน V) กลับบอร์ด: ค่าเริ่มต้นปิด
 PING_INTERVAL = 0.02    # วินาที (50 Hz) ใช้วัด RTT; ตั้งเป็น None เพื่อปิด
 POLL_IDLE_SLEEP = 0.001 # หน่วงสั้นๆ เมื่อรอบนั้นไม่มีข้อมูล (reader เป็น non-blocking)
 SYNC_ENCODER_CONFIG = True  # ใช้ config เอนโค้ดเดอร์จากหน้า Settings (ผ่าน API) และซิงก์ต่อเนื่องระหว่างรัน
@@ -134,8 +134,14 @@ def run_bridge(max_samples: Optional[int] = None):
         print("Bridge stopped by user.")
     finally:
         model.stop_encoder_config_sync()
-        reader.flush_tx()  # ส่งคำสั่งที่ค้างคิวก่อนปิด
-        reader.close()
+        try:
+            reader.flush_tx()  # ส่งคำสั่งที่ค้างคิวก่อนปิด
+        except Exception:
+            pass               # พอร์ตหลุดไปแล้ว: ปิดต่อให้จบ
+        try:
+            reader.close()
+        except Exception:
+            pass
 
 
 if __name__ == "__main__":

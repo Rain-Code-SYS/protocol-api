@@ -11,6 +11,7 @@ poll() คืน list ของ packet:
 
 parse_line() ยังรองรับรูปแบบเดิม 'ts;e1;e2;e3' และ DATA 10 ฟิลด์ (คืน (ts,e1,e2,e3) ทั้งคู่)
 """
+import os
 import threading
 import time
 from collections import deque
@@ -23,6 +24,19 @@ except ImportError:  # ยังไม่ได้ติดตั้ง pyserial
 
 BAUD_RATE = 2000000      # แหล่งเดียวของค่า baud (USART2 ของ firmware)
 MAX_RX_BUFFER = 65536    # กัน rx_buffer โตไม่จำกัดถ้าไม่มี \n
+
+def env_flag(name: str, default: bool = False) -> bool:
+    """อ่าน env แบบ boolean (1/true/yes/on) — ใช้ร่วมกันทุกโมดูล (HAPTIC_SEND_V, FIRMWARE_ZERO_ENC)"""
+    v = os.environ.get(name)
+    if v is None:
+        return default
+    return v.strip().lower() in ("1", "true", "yes", "on")
+
+
+def _is_port_error(exc: BaseException) -> bool:
+    """ข้อผิดพลาดของพอร์ต (สายหลุด/พอร์ตถูกปิด) ที่ต้องส่งต่อให้ผู้เรียก; ข้อมูลเพี้ยนไม่ถือ"""
+    return isinstance(exc, OSError) or (serial is not None and isinstance(exc, serial.SerialException))
+
 
 Sample = Tuple[int, int, int, int]
 DataTuple = Tuple[int, int, int, int, float, float, int, float, int]
@@ -128,13 +142,15 @@ class EncoderStreamReader:
             try:
                 self.ser.write(cmd)
                 sent_any = True
-            except Exception:
-                pass
+            except Exception as exc:
+                if _is_port_error(exc):
+                    raise   # สายหลุด/พอร์ตปิด: ให้ผู้เรียก (service/bridge) จัดการ
         if sent_any:
             try:
                 self.ser.flush()
-            except Exception:
-                pass
+            except Exception as exc:
+                if _is_port_error(exc):
+                    raise
 
     def poll(self):
         if not (self.ser and self.ser.is_open):
@@ -145,7 +161,9 @@ class EncoderStreamReader:
             n = self.ser.in_waiting
             if n > 0:
                 self.rx_buffer.extend(self.ser.read(n))
-        except Exception:
+        except Exception as exc:
+            if _is_port_error(exc):
+                raise   # สายหลุด/พอร์ตปิด: ไม่กลืน (ข้อมูลเพี้ยนอย่างเดียวยังทนได้)
             return []
 
         packets = []

@@ -410,7 +410,6 @@ class ServiceZeroEncE2E(ServiceBase, unittest.TestCase):
         self.assertTrue(wait_for(lambda: self.board.zero_enc_loads == [-268] or not self.pump(2)))
         self.assertEqual(self.board.mem_resets, 1)
 
-    @unittest.expectedFailure
     def test_host_value_stays_correct_after_zero_enc_DEFECT_D1(self):
         """DEFECT D1: zero() stores offset = raw - hc, but ZERO_ENC then makes the board report enc1 = hc, so the host value
         jumps by -offset (here -10 mm -> about -20 mm).  After ZERO_ENC the Linear offset must be 0."""

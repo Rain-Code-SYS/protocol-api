@@ -15,7 +15,7 @@ import time
 from typing import Any, Dict, List, Optional, Tuple
 
 import encoder_reader
-from encoder_reader import EncoderStreamReader
+from encoder_reader import EncoderStreamReader, env_flag
 
 try:  # ค่าเดียวกับ reader (single source) ถ้า reader ใหม่ยังไม่มาก็ใช้ค่าตามสัญญา
     from encoder_reader import BAUD_RATE
@@ -30,6 +30,7 @@ LEGACY_JOINT_NAMES = {"Slider_MOTOR": "Linear_INS"}   # รับชื่อเ
 PULLEY_PD_MM = 19.01
 ENC_CPR = 1600
 TS_RESET_MARGIN_MS = 1000
+MAX_HOME_ABS = 1e6             # |home_val| สูงสุด (deg/mm) กัน overflow/ค่าเพี้ยน
 PING_PERIOD_S = 0.02            # ~50 Hz
 # ค่าตั้งต้นตาม reference (encoder_debugger / encoder_config.json) + home_val ตาม MIGRATION_SPEC §10
 DEFAULT_CONFIG: Dict[str, Dict[str, Any]] = {
@@ -37,6 +38,11 @@ DEFAULT_CONFIG: Dict[str, Dict[str, Any]] = {
     "Joint_PITCH": {"encoder_id": "Enc_3", "cpr": ENC_CPR, "offset": 0, "home_val": 90.0, "invert": False},
     "Linear_INS": {"encoder_id": "Enc_1", "cpr": ENC_CPR, "offset": 0, "home_val": -10.0, "invert": False},
 }
+
+
+def _finite_or_none(v: Any) -> Any:
+    """NaN/Inf ทำให้ JSON ตอบกลับพัง -> ส่ง None แทน"""
+    return None if isinstance(v, float) and not math.isfinite(v) else v
 
 
 def _is_num(v: Any) -> bool:
@@ -91,7 +97,7 @@ def normalize_config(loaded: Any) -> Tuple[Dict[str, Dict[str, Any]], bool, Opti
         if _is_num(src.get("offset")):
             item["offset"] = int(src["offset"])
         hv = src.get("home_val")
-        if _is_num(hv) and math.isfinite(hv):
+        if _is_num(hv) and math.isfinite(hv) and abs(hv) <= MAX_HOME_ABS:
             item["home_val"] = float(hv)
         if isinstance(src.get("invert"), bool):
             item["invert"] = src["invert"]
@@ -133,6 +139,7 @@ class EncoderService:
         self.needs_rezero = True
         self.legacy: Optional[Dict[str, Any]] = None
         self._zeroed = set()   # ข้อต่อที่ Set Zero แล้วตั้งแต่ needs_rezero ถูกยก
+        self._prev_ts = None   # ts ล่าสุดที่เคยเห็น (คงไว้ข้ามการ connect + เก็บใน config) ใช้ตรวจบอร์ดรีเซ็ตตอนไม่ได้เสียบ
         self.config = self._load()
         self.raw = {e: 0 for e in ENCODERS}
         self.timestamp = None
@@ -166,6 +173,8 @@ class EncoderService:
 
     def _apply_loaded(self, loaded: Any) -> Dict[str, Dict[str, Any]]:
         cfg, self.needs_rezero, self.legacy = normalize_config(loaded)
+        lt = loaded.get("last_ts") if isinstance(loaded, dict) else None
+        self._prev_ts = int(lt) if _is_num(lt) and 0 <= lt <= 2 ** 32 else None
         return cfg
 
     @staticmethod
@@ -175,6 +184,8 @@ class EncoderService:
     def _blob(self, cfg: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
         blob: Dict[str, Any] = copy.deepcopy(cfg)
         blob["needs_rezero"] = self.needs_rezero
+        if self._prev_ts is not None:
+            blob["last_ts"] = self._prev_ts
         if self.legacy is not None:
             blob["legacy"] = self.legacy
         return blob
@@ -190,7 +201,7 @@ class EncoderService:
     def set_config(self, new: Dict[str, Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
         """ตรวจแล้วบันทึก encoder_id/cpr/home_val/invert ของแต่ละข้อต่อ (ส่งมาเฉพาะช่องที่จะเปลี่ยนก็ได้)
 
-        offset คงเดิม; ถ้าเปลี่ยนเอนโค้ดเดอร์ offset รีเซ็ตเป็น 0; เปลี่ยน encoder/cpr/invert = ต้อง Set Zero ใหม่
+        offset คงเดิมถ้าไม่ส่งมา (ส่ง offset = ตั้งค่าตรงๆ ไม่ยก needs_rezero); ถ้าเปลี่ยนเอนโค้ดเดอร์ offset รีเซ็ตเป็น 0; เปลี่ยน encoder/cpr/invert = ต้อง Set Zero ใหม่
         """
         with self.lock:
             cfg = copy.deepcopy(self.config)
@@ -214,14 +225,19 @@ class EncoderService:
                     item["cpr"] = cpr
                 if val.get("home_val") is not None:
                     hv = val["home_val"]
-                    if not _is_num(hv) or not math.isfinite(hv):
-                        raise ValueError(f"home_val ของ '{key}' ต้องเป็นตัวเลข")
+                    if not _is_num(hv) or not math.isfinite(hv) or abs(hv) > MAX_HOME_ABS:
+                        raise ValueError(f"home_val ของ '{key}' ต้องเป็นตัวเลขและ |ค่า| ไม่เกิน {MAX_HOME_ABS:g}")
                     item["home_val"] = float(hv)
                 if val.get("invert") is not None:
                     if not isinstance(val["invert"], bool):
                         raise ValueError(f"invert ของ '{key}' ต้องเป็น true/false")
                     invalidate = invalidate or val["invert"] != item["invert"]
                     item["invert"] = val["invert"]
+                if val.get("offset") is not None:   # เบราว์เซอร์ส่งหลัง Set Zero ฝั่งตัวเอง: ไม่ยก needs_rezero
+                    off = val["offset"]
+                    if not isinstance(off, int) or isinstance(off, bool) or abs(off) > 2 ** 32:
+                        raise ValueError(f"offset ของ '{key}' ต้องเป็นจำนวนเต็ม")
+                    item["offset"] = off
             encs = [c["encoder_id"] for c in cfg.values()]
             if len(set(encs)) != len(encs):
                 raise ValueError("เลือกเอนโค้ดเดอร์ซ้ำกันหลายข้อต่อ")
@@ -250,14 +266,21 @@ class EncoderService:
                 raise KeyError(joint)
             if not self._connected or self.last_rx is None:
                 raise RuntimeError("ยังไม่มีข้อมูลจากเอนโค้ดเดอร์ (ต้องเชื่อมต่อและได้รับข้อมูลก่อน)")
-            if home_val is not None and (not _is_num(home_val) or not math.isfinite(home_val)):
-                raise ValueError("home_val ต้องเป็นตัวเลข")
+            if home_val is not None and (not _is_num(home_val) or not math.isfinite(home_val)
+                                         or abs(home_val) > MAX_HOME_ABS):
+                raise ValueError(f"home_val ต้องเป็นตัวเลขและ |ค่า| ไม่เกิน {MAX_HOME_ABS:g}")
             cfg = copy.deepcopy(self.config)
             c = cfg[joint]
             hv = float(c["home_val"] if home_val is None else home_val)
             hc = home_counts(joint, hv, c["cpr"])
             sign = -1 if c["invert"] else 1
-            c["offset"] = self.raw[c["encoder_id"]] - sign * hc
+            raw_offset = self.raw[c["encoder_id"]] - sign * hc   # offset เมื่อบอร์ดยังนับต่อจากเดิม
+            # Linear + ZERO_ENC: บอร์ดจะตั้ง enc1 = sign*hc เอง -> net = hc ที่ offset = 0 (ถ้าเก็บ raw-hc จะลบซ้ำสองรอบ)
+            zero_enc = joint == "Linear_INS" and env_flag("FIRMWARE_ZERO_ENC")
+            cmd = None
+            if joint == "Linear_INS":
+                cmd = f"ZERO_ENC;{sign * hc}" if zero_enc else "RESET_MEM"
+            c["offset"] = 0 if zero_enc else raw_offset
             c["home_val"] = hv
             old = (self.needs_rezero, self._zeroed)
             self._zeroed = self._zeroed | {joint}
@@ -270,15 +293,25 @@ class EncoderService:
                 raise
             self.config = cfg
             view = self._joint_view(joint, c)
-            result = {"offset": c["offset"], "home_val": hv, "value": view["value"], "unit": view["unit"]}
-            if joint == "Linear_INS":
-                cmd = f"ZERO_ENC;{hc}" if os.environ.get("FIRMWARE_ZERO_ENC", "0") == "1" else "RESET_MEM"
+            # value/offset = ค่า "หลังบอร์ดทำตามคำสั่งแล้ว" (ZERO_ENC) เพื่อให้เบราว์เซอร์ใช้ตรงๆ หลังส่ง command เอง
+            result = {"offset": c["offset"], "home_val": hv, "unit": view["unit"],
+                      "value": joint_value(joint, hc, c["cpr"]) if zero_enc else view["value"]}
+            if cmd is not None:
                 result["command"] = cmd
+                if zero_enc:
+                    result["raw_offset"] = raw_offset   # offset ถ้าบอร์ดไม่ทำตามคำสั่ง (fallback)
                 if self._reader is not None:
                     try:
                         self._reader.queue_command(cmd)
                     except Exception as exc:
                         self.error = f"ส่งคำสั่ง {cmd} ไม่ได้: {exc}"
+                        if zero_enc:   # คำสั่งไม่ถึงบอร์ด: raw ไม่เปลี่ยน ใช้ offset แบบ raw-hc แทน
+                            c["offset"] = result["offset"] = raw_offset
+                            try:
+                                self._save(cfg)
+                            except Exception:
+                                pass
+                            result["value"] = self._joint_view(joint, c)["value"]
             return result
 
     # ---------- ตัวอย่างจากบอร์ด ----------
@@ -286,7 +319,7 @@ class EncoderService:
                              duty_pct=None, pwm_raw=None) -> bool:
         """เก็บตัวอย่าง + ตรวจบอร์ดรีเซ็ตจาก ts ถอยหลัง (คืน True เมื่อพบรีเซ็ต) — เรียกขณะถือ lock"""
         reset = False
-        prev = self.timestamp
+        prev = self._prev_ts
         if prev is not None and ts < prev - TS_RESET_MARGIN_MS and not _is_ts_wrap(prev, ts):
             reset = True
             self.board_resets += 1
@@ -294,7 +327,7 @@ class EncoderService:
             self._flag_rezero()
         self.samples += 1
         self.raw.update(Enc_1=e1, Enc_2=e2, Enc_3=e3)
-        self.timestamp = ts
+        self.timestamp = self._prev_ts = ts
         self.last_rx = time.monotonic()
         self.force_N, self.voltage_V, self.dac_raw = force_N, voltage_V, dac_raw
         self.duty_pct, self.pwm_raw = duty_pct, pwm_raw
@@ -330,7 +363,7 @@ class EncoderService:
         thread = threading.Thread(target=self._worker, args=(reader, stop), daemon=True)
         with self.lock:
             self.port, self.baud, self.error = port, baud, None
-            self.timestamp = self.last_rx = None
+            self.timestamp = self.last_rx = None   # _prev_ts คงไว้: ts ต่ำลงหลังต่อใหม่ = บอร์ดถูกรีเซ็ตตอนไม่ได้เสียบ
             self.samples = self.bad_lines = 0
             self.last_raw = None
             self.rtt_ms = None
@@ -385,7 +418,10 @@ class EncoderService:
                 self.error = f"อ่าน Serial ไม่ได้: {exc}"
                 self._connected = False
         finally:
-            reader.close()
+            try:
+                reader.close()
+            except Exception:
+                pass
 
     def state(self) -> Dict[str, Any]:
         with self.lock:
@@ -402,15 +438,15 @@ class EncoderService:
                 "bad_lines": self.bad_lines,
                 "last_raw": self.last_raw,
                 "raw": dict(self.raw),
-                "force_N": self.force_N,
-                "voltage_V": self.voltage_V,
+                "force_N": _finite_or_none(self.force_N),
+                "voltage_V": _finite_or_none(self.voltage_V),
                 "dac_raw": self.dac_raw,
-                "duty_pct": self.duty_pct,
+                "duty_pct": _finite_or_none(self.duty_pct),
                 "pwm_raw": self.pwm_raw,
-                "rtt_ms": self.rtt_ms,
+                "rtt_ms": _finite_or_none(self.rtt_ms),
                 "board_resets": self.board_resets,
                 "needs_rezero": self.needs_rezero,
-                "firmware_zero_enc": os.environ.get("FIRMWARE_ZERO_ENC", "0") == "1",
+                "firmware_zero_enc": env_flag("FIRMWARE_ZERO_ENC"),
                 "config": copy.deepcopy(self.config),
                 "joints": {j: self._joint_view(j, c) for j, c in self.config.items()},
             }

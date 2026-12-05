@@ -8,6 +8,7 @@ from typing import Any, Dict, Optional, Tuple
 
 import requests
 
+from encoder_reader import env_flag
 from protocol_sdk.client import ProtocolClient
 
 # =============================================================================
@@ -49,7 +50,7 @@ JOINT_UNITS = {"Joint_YAW": "deg", "Joint_PITCH": "deg", "Linear_INS": "mm"}
 # =============================================================================
 V_MAX = 3.3
 F_FULL_SCALE_N = 12.0
-SEND_V = os.environ.get("HAPTIC_SEND_V", "0").strip().lower() in ("1", "true", "yes", "on")
+SEND_V = env_flag("HAPTIC_SEND_V")
 
 
 def _check_joint(joint: str) -> None:

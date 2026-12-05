@@ -1,6 +1,7 @@
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, model_validator
 from typing import Dict, List, Literal, Optional
@@ -22,6 +23,14 @@ app = FastAPI(
     description="API สำหรับจัดการและแชร์โครงสร้าง JSON Protocol Schemas",
     version="1.1.0"
 )
+
+
+@app.exception_handler(RequestValidationError)
+async def _validation_error_handler(request, exc: RequestValidationError):
+    """422 แบบเดิม แต่ตัด 'input'/'ctx' ออก: ค่า NaN/Inf ที่ถูกปฏิเสธจะทำให้ JSON ตอบกลับพัง (กลายเป็น 500)"""
+    errors = [{k: v for k, v in e.items() if k in ("type", "loc", "msg")} for e in exc.errors()]
+    return JSONResponse(status_code=422, content={"detail": errors})
+
 
 # อนุญาตให้ UI (ที่เสิร์ฟจาก Flask :5000 หรือเปิดไฟล์ตรงๆ) ยิง request ข้าม origin มาที่ backend นี้ได้
 EXTRA_ORIGINS = [o.strip() for o in os.environ.get("CORS_ORIGINS", "").split(",") if o.strip()]
@@ -262,33 +271,35 @@ def list_sessions():
 class EncoderJointConfig(BaseModel):
     encoder_id: Optional[str] = None
     cpr: Optional[int] = Field(default=None, ge=1)
-    home_val: Optional[float] = None
+    home_val: Optional[float] = Field(default=None, allow_inf_nan=False)
     invert: Optional[bool] = None
+    offset: Optional[int] = Field(default=None, ge=-2 ** 32, le=2 ** 32)   # เบราว์เซอร์ส่งหลัง Set Zero ฝั่งตัวเอง (ไม่ยก needs_rezero)
 
 class EncoderZeroBody(BaseModel):
-    home_val: Optional[float] = None            # ไม่ระบุ = ใช้ home_val ใน config
+    home_val: Optional[float] = Field(default=None, allow_inf_nan=False)   # ไม่ระบุ = ใช้ home_val ใน config
 
 class EncoderConnectBody(BaseModel):
     port: Optional[str] = None                  # ไม่ระบุ = เลือกให้เองเมื่อเครื่องเห็นพอร์ตเดียว
     baud: int = Field(default=BAUD_RATE, ge=1)
 
 _I32 = 2 ** 31
+_RAW_MAX = 2 ** 20                                # dac/pwm: ค่าดิบของ timer/DAC 12-16 bit
 
 class EncoderIngest(BaseModel):
     """ค่าที่เบราว์เซอร์อ่านจากบอร์ด (Trig Protocol 2: timestamp;enc1;enc2;enc3)"""
-    timestamp: int = Field(ge=-_I32, le=_I32)
+    timestamp: int = Field(ge=-_I32, le=2 ** 32)   # ts เป็น uint32 ms
     enc1: int = Field(ge=-_I32, le=_I32)
     enc2: int = Field(ge=-_I32, le=_I32)
     enc3: int = Field(ge=-_I32, le=_I32)
     bad_lines: Optional[int] = Field(default=None, ge=0, le=_I32)
     last_raw: Optional[str] = Field(default=None, max_length=200)
     ts: Optional[int] = Field(default=None, ge=-_I32, le=2 ** 32)   # ts ของ DATA (uint32 ms) ถ้าไม่ส่งใช้ timestamp
-    force_N: Optional[float] = None
-    voltage_V: Optional[float] = None
-    dac_raw: Optional[int] = Field(default=None, ge=-_I32, le=_I32)
-    duty_pct: Optional[float] = None
-    pwm_raw: Optional[int] = Field(default=None, ge=-_I32, le=_I32)
-    rtt_ms: Optional[float] = None
+    force_N: Optional[float] = Field(default=None, ge=0, le=20, allow_inf_nan=False)
+    voltage_V: Optional[float] = Field(default=None, ge=0, le=5, allow_inf_nan=False)
+    dac_raw: Optional[int] = Field(default=None, ge=0, le=_RAW_MAX)
+    duty_pct: Optional[float] = Field(default=None, ge=0, le=100, allow_inf_nan=False)
+    pwm_raw: Optional[int] = Field(default=None, ge=0, le=_RAW_MAX)
+    rtt_ms: Optional[float] = Field(default=None, ge=0, le=1e7, allow_inf_nan=False)
     board_resets: Optional[int] = Field(default=None, ge=0, le=_I32)
 
 def _bearer(authorization: Optional[str]) -> Optional[str]:
