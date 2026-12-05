@@ -1,10 +1,11 @@
 """สถานะเอนโค้ดเดอร์แยกตามผู้ใช้ สำหรับเว็บจริง (เบราว์เซอร์ของแต่ละคนอ่านบอร์ดผ่าน Web Serial แล้วส่งค่ามาที่ /encoder/ingest)
 
 - ใช้ตรรกะเดิมของ EncoderService (config / Set Zero / state) แต่ไม่เปิดพอร์ตฝั่งเซิร์ฟเวอร์
-- config (encoder_id, ppr, offset) ของแต่ละบัญชีเก็บในตาราง encoder_configs จึงอยู่ถาวร
+- config (encoder_id, cpr, offset, home_val, invert + needs_rezero/legacy) ของแต่ละบัญชีเก็บในตาราง encoder_configs จึงอยู่ถาวร
 - ค่า raw ล่าสุดเก็บในหน่วยความจำ (ผู้ใช้ปิดเบราว์เซอร์ = ค่าเก่าค้างจน age_ms เกิน 1.5 วินาที หน้า Simulation ถือว่าไม่สด)
 - แต่ละคนมีโมเดลคำนวณท่าเข็มของตัวเอง ไม่ปนกัน
 """
+import copy
 import json
 import threading
 import time
@@ -27,38 +28,49 @@ class DbEncoderService(EncoderService):
         self.sim_lock = threading.Lock()
         self.created = time.monotonic()
 
-    # ---------- config เก็บใน DB ----------
+    # ---------- config เก็บใน DB (blob JSON: ข้อต่อ + needs_rezero + legacy; รูปแบบเก่า migrate ตอนอ่าน) ----------
     def _load(self) -> Dict[str, Dict[str, Any]]:
         row = self.db.query_one("SELECT data FROM encoder_configs WHERE user_id = ?", (self.user_id,))
         try:
             loaded = json.loads(row[0]) if row else None
         except ValueError:
             loaded = None
-        return self._merge_config(loaded)
+        return self._apply_loaded(loaded)
 
     def _save(self, cfg: Dict[str, Dict[str, Any]]):
         self.db.execute(
             "INSERT INTO encoder_configs (user_id, data) VALUES (?, ?) "
             "ON CONFLICT (user_id) DO UPDATE SET data = excluded.data",
-            (self.user_id, json.dumps(cfg, ensure_ascii=False)),
+            (self.user_id, json.dumps(self._blob(cfg), ensure_ascii=False)),
         )
 
     # ---------- รับค่าจากเบราว์เซอร์ ----------
     def ingest(self, timestamp: int, enc1: int, enc2: int, enc3: int,
-               bad_lines: Optional[int] = None, last_raw: Optional[str] = None) -> None:
+               bad_lines: Optional[int] = None, last_raw: Optional[str] = None,
+               force_N: Optional[float] = None, voltage_V: Optional[float] = None,
+               dac_raw: Optional[int] = None, duty_pct: Optional[float] = None,
+               pwm_raw: Optional[int] = None, rtt_ms: Optional[float] = None,
+               board_resets: Optional[int] = None) -> None:
         with self.lock:
-            self.raw.update(Enc_1=enc1, Enc_2=enc2, Enc_3=enc3)
-            self.timestamp = timestamp
-            self.last_rx = time.monotonic()
-            self.samples += 1
+            self._apply_sample_locked(timestamp, enc1, enc2, enc3, force_N, voltage_V, dac_raw, duty_pct, pwm_raw)
             self._connected = True
             self.port, self.baud, self.error = WEB_SERIAL_LABEL, None, None
             if bad_lines is not None:
                 self.bad_lines = bad_lines
             if last_raw:
                 self.last_raw = last_raw[:80]
+            if rtt_ms is not None:
+                self.rtt_ms = rtt_ms
+            if board_resets is not None and board_resets > self.board_resets:
+                # เบราว์เซอร์ตรวจเจอรีเซ็ตที่เซิร์ฟเวอร์ไม่เห็น (เช่น ข้ามตัวอย่าง) — นับตามที่เบราว์เซอร์รายงาน
+                self.board_resets = board_resets
+                self._flag_rezero()
+                try:
+                    self._save(copy.deepcopy(self.config))
+                except Exception:
+                    pass
 
-    def connect(self, port: Optional[str] = None, baud: int = 230400):
+    def connect(self, port: Optional[str] = None, baud: int = 0):
         raise RuntimeError("เว็บนี้อ่านบอร์ดผ่านเบราว์เซอร์ (Web Serial) ไม่ใช่ฝั่งเซิร์ฟเวอร์")
 
 

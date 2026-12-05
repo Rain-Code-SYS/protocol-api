@@ -1,4 +1,5 @@
 """ทดสอบสถานะเอนโค้ดเดอร์แยกตามผู้ใช้ (โหมดเว็บ: เบราว์เซอร์ส่งค่ามา /encoder/ingest) โดยไม่ต้องมีพอร์ตจริง"""
+import json
 import os
 import tempfile
 import time
@@ -16,6 +17,7 @@ class RemoteEncoderTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.db = Database("", sqlite_path=os.path.join(self.tmp.name, "app.db"))
+        self.addCleanup(self.db._conn.close)       # Windows ลบไฟล์ที่ยังเปิดอยู่ไม่ได้
         auth = AuthService(self.db)
         self.alice = auth.verify(auth.register("alice@example.com", "alice", "secret1")["token"])
         self.bob = auth.verify(auth.register("bob@example.com", "bob", "secret1")["token"])
@@ -25,6 +27,7 @@ class RemoteEncoderTests(unittest.TestCase):
         st = self.hub.get(self.alice).state()
         self.assertEqual(st["config"], DEFAULT_CONFIG)
         self.assertFalse(st["connected"])
+        self.assertTrue(st["needs_rezero"])
         with self.assertRaises(RuntimeError):
             self.hub.get(self.alice).zero("Joint_YAW")   # ยังไม่มีข้อมูลจากบอร์ด
 
@@ -48,18 +51,78 @@ class RemoteEncoderTests(unittest.TestCase):
     def test_zero_saves_offset_per_user_and_survives_restart(self):
         a = self.hub.get(self.alice)
         a.ingest(1, 5, 6, 7)
-        self.assertEqual(a.zero("Joint_PITCH"), 6)
+        r = a.zero("Joint_PITCH")
+        self.assertEqual(r["offset"], 7 - 400)         # home 90 deg = 400 counts
+        self.assertAlmostEqual(r["value"], 90.0)
         self.assertEqual(self.hub.get(self.bob).config["Joint_PITCH"]["offset"], 0)
         again = EncoderHub(self.db).get(self.alice)      # รีสตาร์ตเซิร์ฟเวอร์ = สร้างใหม่จาก DB
-        self.assertEqual(again.config["Joint_PITCH"]["offset"], 6)
+        self.assertEqual(again.config["Joint_PITCH"]["offset"], 7 - 400)
 
     def test_set_config_persists_and_validates(self):
         a = self.hub.get(self.alice)
-        a.set_config({"Joint_YAW": {"encoder_id": "Enc_1", "ppr": 1000}})
-        self.assertEqual(EncoderHub(self.db).get(self.alice).config["Joint_YAW"]["ppr"], 1000)
+        a.set_config({"Joint_YAW": {"cpr": 1000, "home_val": 12.5, "invert": True}})
+        got = EncoderHub(self.db).get(self.alice).config["Joint_YAW"]
+        self.assertEqual((got["cpr"], got["home_val"], got["invert"]), (1000, 12.5, True))
         with self.assertRaises(ValueError):
-            a.set_config({"Joint_YAW": {"encoder_id": "Enc_2", "ppr": 10}})   # ซ้ำกับ Pitch
-        self.assertEqual(a.config["Joint_YAW"]["ppr"], 1000)
+            a.set_config({"Joint_YAW": {"encoder_id": "Enc_3"}})   # ซ้ำกับ Pitch
+        self.assertEqual(a.config["Joint_YAW"]["cpr"], 1000)
+
+    OLD = {"Joint_YAW": {"encoder_id": "Enc_1", "ppr": 2048, "offset": 5},
+           "Joint_PITCH": {"encoder_id": "Enc_2", "ppr": 800, "offset": 0},
+           "Slider_MOTOR": {"encoder_id": "Enc_3", "ppr": 4096, "offset": 667}}
+
+    def test_old_db_blob_is_migrated_on_load(self):
+        self.db.execute("INSERT INTO encoder_configs (user_id, data) VALUES (?, ?)",
+                        (self.alice, json.dumps(self.OLD)))
+        a = self.hub.get(self.alice)
+        st = a.state()
+        self.assertEqual(st["config"], DEFAULT_CONFIG)
+        self.assertTrue(st["needs_rezero"])
+        self.assertEqual(st["legacy"], self.OLD)
+        row = self.db.query_one("SELECT data FROM encoder_configs WHERE user_id = ?", (self.alice,))
+        self.assertEqual(json.loads(row[0]), self.OLD)         # ไม่ลบข้อมูลเดิมจนกว่าจะบันทึกใหม่
+        a.set_config({"Joint_YAW": {"home_val": 1}})            # บันทึกแล้ว legacy ยังอยู่ และโหลดซ้ำได้ผลเดิม
+        again = EncoderHub(self.db).get(self.alice)
+        self.assertEqual(again.legacy, self.OLD)
+        self.assertEqual(again.config["Joint_YAW"]["home_val"], 1.0)
+        self.assertTrue(again.needs_rezero)
+
+    def test_ingest_stores_extended_fields_and_detects_reset_from_ts(self):
+        a = self.hub.get(self.alice)
+        a.ingest(5000, 1, 2, 3, force_N=1.2, voltage_V=0.5, dac_raw=100, duty_pct=10.0, pwm_raw=7, rtt_ms=3.5, board_resets=0)
+        st = a.state()
+        self.assertEqual((st["ts"], st["force_N"], st["voltage_V"], st["dac_raw"], st["duty_pct"], st["pwm_raw"], st["rtt_ms"]),
+                         (5000, 1.2, 0.5, 100, 10.0, 7, 3.5))
+        for j in DEFAULT_CONFIG:
+            a.zero(j)
+        self.assertFalse(a.state()["needs_rezero"])
+        a.ingest(4500, 1, 2, 3)                 # ถอยเล็กน้อย = ไม่ใช่รีเซ็ต
+        a.ingest(2 ** 32 - 10, 1, 2, 3)         # กระโดดไปข้างหน้า
+        a.ingest(40, 1, 2, 3)                   # uint32 wrap = ไม่ใช่รีเซ็ต
+        self.assertEqual(a.state()["board_resets"], 0)
+        a.ingest(9000, 1, 2, 3)
+        a.ingest(10, 1, 2, 3)                   # รีเซ็ตจริง
+        st = a.state()
+        self.assertEqual((st["board_resets"], st["needs_rezero"]), (1, True))
+        self.assertTrue(json.loads(self.db.query_one("SELECT data FROM encoder_configs WHERE user_id = ?",
+                                                     (self.alice,))[0])["needs_rezero"])
+
+    def test_browser_reported_board_resets_flag_rezero(self):
+        a = self.hub.get(self.alice)
+        a.ingest(100, 0, 0, 0, board_resets=0)
+        for j in DEFAULT_CONFIG:
+            a.zero(j)
+        a.ingest(200, 0, 0, 0, board_resets=2)
+        st = a.state()
+        self.assertEqual((st["board_resets"], st["needs_rezero"]), (2, True))
+
+    def test_linear_zero_returns_firmware_command_for_browser(self):
+        a = self.hub.get(self.alice)
+        a.ingest(1, 0, 0, 0)
+        with mock.patch.dict(os.environ, {"FIRMWARE_ZERO_ENC": "1"}):
+            self.assertEqual(a.zero("Linear_INS")["command"], "ZERO_ENC;-268")
+        with mock.patch.dict(os.environ, {"FIRMWARE_ZERO_ENC": "0"}):
+            self.assertEqual(a.zero("Linear_INS")["command"], "RESET_MEM")
 
     def test_disconnect_and_server_side_connect(self):
         a = self.hub.get(self.alice)
@@ -78,8 +141,8 @@ class RemoteEncoderTests(unittest.TestCase):
     def test_each_user_has_own_sim_model(self):
         a, b = self.hub.get(self.alice), self.hub.get(self.bob)
         self.assertIsNot(a.sim_model, b.sim_model)
-        a.sim_model.apply_encoder_config({**a.state()["config"], "Joint_YAW": {"encoder_id": "Enc_1", "ppr": 1000, "offset": 0}})
-        self.assertEqual(b.sim_model.axes["yaw"].counts_per_rev, 2048.0)
+        a.sim_model.apply_encoder_config({**a.state()["config"], "Joint_YAW": {**a.state()["config"]["Joint_YAW"], "cpr": 1000}})
+        self.assertEqual(b.sim_model.axes["yaw"].cpr, 1600.0)
 
     def test_pose_from_ingested_values(self):
         a = self.hub.get(self.alice)
@@ -106,7 +169,7 @@ class IngestApiTests(unittest.TestCase):
         from fastapi.testclient import TestClient
 
         self.tmp = tempfile.TemporaryDirectory()
-        db = Database("", sqlite_path=os.path.join(self.tmp.name, "app.db"))
+        db = self.db = Database("", sqlite_path=os.path.join(self.tmp.name, "app.db"))
         self.patches = [mock.patch.object(main, "database", db), mock.patch.object(main, "auth", AuthService(db)),
                         mock.patch.object(main, "encoder_hub", EncoderHub(db))]
         for p in self.patches:
@@ -116,6 +179,7 @@ class IngestApiTests(unittest.TestCase):
     def tearDown(self):
         for p in reversed(self.patches):
             p.stop()
+        self.db._conn.close()
         self.tmp.cleanup()
 
     def signup(self, name):
@@ -136,8 +200,30 @@ class IngestApiTests(unittest.TestCase):
         self.assertFalse(self.http.get("/encoder/state", headers=b).json()["connected"])
         self.assertTrue(self.http.get("/simulation/pose", headers=a).json()["connected"])
         self.assertFalse(self.http.get("/simulation/pose", headers=b).json()["connected"])
-        self.assertEqual(self.http.post("/encoder/zero/Joint_PITCH", headers=a).json()["offset"], 6)
+        r = self.http.post("/encoder/zero/Joint_PITCH", headers=a).json()
+        self.assertEqual((r["offset"], r["home_val"], r["unit"]), (7 - 400, 90.0, "deg"))
+        r = self.http.post("/encoder/zero/Joint_PITCH", json={"home_val": 0}, headers=a).json()
+        self.assertEqual((r["offset"], r["home_val"]), (7, 0.0))
+        self.assertEqual(self.http.post("/encoder/zero/Joint_PITCH", json={"home_val": "x"}, headers=a).status_code, 422)
+        self.assertEqual(self.http.post("/encoder/zero/Nope", headers=a).status_code, 404)
         self.assertEqual(self.http.post("/encoder/zero/Joint_PITCH", headers=b).status_code, 409)
+
+    def test_api_state_config_and_extended_ingest(self):
+        h = self.signup("alice")
+        body = {"timestamp": 5000, "ts": 5000, "enc1": 1, "enc2": 2, "enc3": 3, "force_N": 0.5, "voltage_V": 1.1,
+                "dac_raw": 9, "duty_pct": 12.5, "pwm_raw": 3, "rtt_ms": 2.0, "board_resets": 0}
+        self.assertEqual(self.http.post("/encoder/ingest", json=body, headers=h).status_code, 200)
+        st = self.http.get("/encoder/state", headers=h).json()
+        self.assertEqual((st["force_N"], st["dac_raw"], st["rtt_ms"], st["board_resets"]), (0.5, 9, 2.0, 0))
+        self.assertEqual(st["joints"]["Linear_INS"]["unit"], "mm")
+        self.http.post("/encoder/ingest", json={**body, "ts": 10, "timestamp": 10}, headers=h)
+        self.assertEqual(self.http.get("/encoder/state", headers=h).json()["board_resets"], 1)
+        r = self.http.put("/encoder/config", json={"Joint_YAW": {"cpr": 2000, "home_val": 3.0, "invert": True}}, headers=h)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()["config"]["Joint_YAW"]["cpr"], 2000)
+        bad = self.http.put("/encoder/config", json={"Joint_YAW": {"encoder_id": "Enc_3"}}, headers=h)
+        self.assertEqual(bad.status_code, 400)
+        self.assertEqual(self.http.put("/encoder/config", json={"Joint_YAW": {"cpr": 0}}, headers=h).status_code, 422)
 
     def test_static_files_are_served(self):
         js = self.http.get("/static/haptic_model.js")

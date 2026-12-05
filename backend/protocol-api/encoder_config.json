@@ -1,17 +1,24 @@
 {
     "Joint_YAW": {
-        "encoder_id": "Enc_1",
-        "ppr": 2048,
-        "offset": 0
+        "encoder_id": "Enc_2",
+        "cpr": 1600,
+        "offset": 0,
+        "home_val": 0.0,
+        "invert": false
     },
     "Joint_PITCH": {
-        "encoder_id": "Enc_2",
-        "ppr": 800,
-        "offset": 0
-    },
-    "Slider_MOTOR": {
         "encoder_id": "Enc_3",
-        "ppr": 4096,
-        "offset": 667
-    }
+        "cpr": 1600,
+        "offset": 0,
+        "home_val": 90.0,
+        "invert": false
+    },
+    "Linear_INS": {
+        "encoder_id": "Enc_1",
+        "cpr": 1600,
+        "offset": 0,
+        "home_val": -10.0,
+        "invert": false
+    },
+    "needs_rezero": true
 }
