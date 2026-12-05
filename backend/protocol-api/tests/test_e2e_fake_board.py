@@ -285,7 +285,7 @@ class ServiceE2E(ServiceBase, unittest.TestCase):
 
     # ---- Set Zero round trip
     def test_set_zero_round_trip_deg_and_mm(self):
-        self.pos.v[:] = [0, 37, 123]
+        self.pos.v[:] = [0, 123, 37]                                 # Enc_2 = pitch, Enc_3 = yaw
         self.connect()
         self.assertTrue(self.svc.state()["needs_rezero"])
         r_yaw = self.svc.zero("Joint_YAW")                         # default home 0 deg
@@ -305,7 +305,7 @@ class ServiceE2E(ServiceBase, unittest.TestCase):
         self.assertFalse(self.svc.state()["needs_rezero"])
         # live values after more data
         self.pos.v[0] = int(round(Trajectory.counts_for_depth(4.0)))
-        self.pos.v[1] = 37 + 100                                    # +22.5 deg
+        self.pos.v[2] = 37 + 100                                    # yaw (Enc_3) +22.5 deg
         self.pump(10)
         j = self.svc.state()["joints"]
         self.assertAlmostEqual(j["Linear_INS"]["value"], 4.0, delta=MM_PER_COUNT)
@@ -532,7 +532,7 @@ def build_fixture():
     text = raw.decode("latin-1")
     lines = [l for l in re.split(r"\r?\n", text)]
     parsed = []
-    cfg = {"offset": {"enc1": 268, "enc2": 37, "enc3": -277}}
+    cfg = {"offset": {"enc1": 268, "enc2": -277, "enc3": 37}}
     for l in lines:
         if not l.strip():
             continue
@@ -544,8 +544,8 @@ def build_fixture():
             item["data"] = dict(zip(("ts", "enc1", "enc2", "enc3", "force_N", "voltage_V", "dac_raw", "duty_pct", "pwm_raw"), dpar))
             item["legacy4"] = list(parse_line(l))
             m = tissue_model
-            j = {"yaw_deg": m.joint_value("Joint_YAW", dpar[2], 37, 1600, False),
-                 "pitch_deg": m.joint_value("Joint_PITCH", dpar[3], -277, 1600, False),
+            j = {"yaw_deg": m.joint_value("Joint_YAW", dpar[3], 37, 1600, False),
+                 "pitch_deg": m.joint_value("Joint_PITCH", dpar[2], -277, 1600, False),
                  "linear_mm": m.linear_mm(dpar[1], 268, 1600, False)}
             item["joints"] = j
             item["tip"] = list(m.needle_tip(math.radians(j["yaw_deg"]), math.radians(j["pitch_deg"]), j["linear_mm"]))
@@ -561,12 +561,19 @@ def build_fixture():
                 item["kind"] = "BAD"
         parsed.append(item)
     return {"baud": BAUD, "chunks": [c.decode("latin-1") for c in chunks], "lines": parsed,
-            "config": {"Joint_YAW": {"encoder_id": "Enc_2", "cpr": 1600, "offset": 37, "home_val": 0.0, "invert": False},
-                       "Joint_PITCH": {"encoder_id": "Enc_3", "cpr": 1600, "offset": -277, "home_val": 90.0, "invert": False},
+            "config": {"Joint_YAW": {"encoder_id": "Enc_3", "cpr": 1600, "offset": 37, "home_val": 0.0, "invert": False},
+                       "Joint_PITCH": {"encoder_id": "Enc_2", "cpr": 1600, "offset": -277, "home_val": 90.0, "invert": False},
                        "Linear_INS": {"encoder_id": "Enc_1", "cpr": 1600, "offset": 268, "home_val": -10.0, "invert": False}}}
 
 
 class FixtureE2E(unittest.TestCase):
+    def test_trajectory_puts_yaw_on_enc3_and_pitch_on_enc2(self):
+        """default wiring (differs from the reference on purpose): Enc_3 = yaw, Enc_2 = pitch"""
+        traj = Trajectory.insertion(yaw1=37, pitch1=400)
+        e1, e2, e3 = traj(1100)
+        self.assertEqual((e2, e3), (400, 37))
+        self.assertEqual(traj(0)[1:], (0, 0))
+
     def test_fixture_is_current_and_covers_all_kinds(self):
         fx = build_fixture()
         kinds = {l["kind"] for l in fx["lines"]}

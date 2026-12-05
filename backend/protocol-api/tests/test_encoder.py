@@ -287,8 +287,8 @@ class AxisCalibrationTests(unittest.TestCase):
         self.assertEqual((a.channel, a.cpr, a.offset, a.home_val, a.invert), ("enc1", 1600.0, 0, 0.0, False))
 
     def test_default_channel_mapping(self):
-        m = TissueResistanceModel()   # linear = enc1, yaw = enc2, pitch = enc3
-        j = m.joint_values(1600, 200, 400)
+        m = TissueResistanceModel()   # linear = enc1, yaw = enc3, pitch = enc2
+        j = m.joint_values(1600, 400, 200)
         self.assertAlmostEqual(j["linear_mm"], 59.72, places=2)
         self.assertAlmostEqual(j["yaw_deg"], 45.0)
         self.assertAlmostEqual(j["pitch_deg"], 90.0)
@@ -298,7 +298,7 @@ class AxisCalibrationTests(unittest.TestCase):
         m.axes["pitch"].cpr = 2000
         m.axes["yaw"].cpr = 4096
         m.axes["linear"].cpr = 3200
-        j = m.joint_values(1600, 1024, 500)   # linear: ครึ่งรอบ = pi*D/2 ; yaw 1024/4096 = 90 ; pitch 500/2000 = 90
+        j = m.joint_values(1600, 500, 1024)   # linear: ครึ่งรอบ = pi*D/2 ; yaw (enc3) 1024/4096 = 90 ; pitch (enc2) 500/2000 = 90
         self.assertAlmostEqual(j["linear_mm"], math.pi * 19.01 / 2)
         self.assertAlmostEqual(j["yaw_deg"], 90.0)
         self.assertAlmostEqual(j["pitch_deg"], 90.0)

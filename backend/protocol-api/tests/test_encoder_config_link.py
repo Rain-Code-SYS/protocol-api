@@ -13,6 +13,7 @@ from encoder_service import DEFAULT_CONFIG, EncoderService, home_counts
 from tests.helpers import offline_client
 from tissue_model import ENCODER_CONFIG_AXES, TissueResistanceModel
 
+# CONFIG ด้านล่างเป็นค่าตั้งเอง (yaw=Enc_2, pitch=Enc_3) ซึ่งต่างจากค่าเริ่มต้น (yaw=Enc_3, pitch=Enc_2) โดยตั้งใจ
 CONFIG = {
     "Joint_YAW": {"encoder_id": "Enc_2", "cpr": 1600, "offset": 100, "home_val": 0.0, "invert": False},
     "Joint_PITCH": {"encoder_id": "Enc_3", "cpr": 1600, "offset": 0, "home_val": 90.0, "invert": True},
@@ -60,7 +61,7 @@ class ApplyEncoderConfigTests(unittest.TestCase):
 
     def test_defaults_match_reference(self):
         m = make_model()
-        self.assertEqual({a: c.channel for a, c in m.axes.items()}, {"yaw": "enc2", "pitch": "enc3", "linear": "enc1"})
+        self.assertEqual({a: c.channel for a, c in m.axes.items()}, {"yaw": "enc3", "pitch": "enc2", "linear": "enc1"})
         self.assertTrue(all(c.cpr == 1600.0 for c in m.axes.values()))
 
 
@@ -92,6 +93,28 @@ class LoadersTests(unittest.TestCase):
         self.assertTrue(get.call_args.args[0].endswith("/encoder/state"))
         self.assertTrue(m.axes["pitch"].invert)
         self.assertEqual(m.axes["pitch"].channel, "enc3")
+
+
+class DefaultMappingLockTests(unittest.TestCase):
+    """ล็อกการจับคู่ encoder เริ่มต้น: Joint_YAW = Enc_3, Joint_PITCH = Enc_2, Linear_INS = Enc_1
+    ต่างจาก reference (yaw=Enc_2, pitch=Enc_3) โดยตั้งใจ — วัดจากเครื่องจริง (ดู docs/MIGRATION_SPEC.md §12)"""
+    EXPECTED = {"Joint_YAW": "Enc_3", "Joint_PITCH": "Enc_2", "Linear_INS": "Enc_1"}
+
+    def test_service_default_config(self):
+        self.assertEqual({j: c["encoder_id"] for j, c in DEFAULT_CONFIG.items()}, self.EXPECTED)
+
+    def test_model_default_axes(self):
+        m = make_model()
+        self.assertEqual({a: c.channel for a, c in m.axes.items()}, {"yaw": "enc3", "pitch": "enc2", "linear": "enc1"})
+        j = m.joint_values(0, 400, 200)     # Enc_2 = pitch 90 deg, Enc_3 = yaw 45 deg
+        self.assertAlmostEqual(j["pitch_deg"], 90.0)
+        self.assertAlmostEqual(j["yaw_deg"], 45.0)
+
+    def test_shipped_encoder_config_json(self):
+        path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "encoder_config.json")
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        self.assertEqual({j: data[j]["encoder_id"] for j in self.EXPECTED}, self.EXPECTED)
 
 
 class BackendDefaultsTests(unittest.TestCase):
@@ -152,7 +175,7 @@ class AutoSyncTests(unittest.TestCase):
             self.assertTrue(m.fetch_encoder_config())
         with mock.patch("builtins.print"):
             m.process_encoder(1000, 0, 0, 0)
-        self.assertEqual(m.axes["yaw"].channel, "enc2")
+        self.assertEqual(m.axes["yaw"].channel, "enc3")
         with self.api(bad):
             self.assertFalse(m.fetch_encoder_config())
 

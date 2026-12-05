@@ -81,11 +81,12 @@ class Trajectory:
         start at 0 on the real board); they ramp linearly to yaw1/pitch1 (default: constant) over the insertion."""
         c = cls.counts_for_depth
         y1, p1 = (yaw if yaw1 is None else yaw1), (pitch if pitch1 is None else pitch1)
-        return cls([(0, 0, yaw, pitch), (t0, 0, yaw, pitch),
-                    (t0 + t_skin, c(X_SKIN_PUNCTURE), yaw + (y1 - yaw) * .3, pitch + (p1 - pitch) * .3),
-                    (t0 + t_muscle, c(X_MUSCLE), yaw + (y1 - yaw) * .5, pitch + (p1 - pitch) * .5),
-                    (t0 + t_pleura, c(X_PLEURA), y1, p1),
-                    (t0 + t_end, c(X_PLEURA), y1, p1)])
+        # default mapping: Enc_1 = linear, Enc_2 = pitch, Enc_3 = yaw (swapped vs the reference on purpose)
+        return cls([(0, 0, pitch, yaw), (t0, 0, pitch, yaw),
+                    (t0 + t_skin, c(X_SKIN_PUNCTURE), pitch + (p1 - pitch) * .3, yaw + (y1 - yaw) * .3),
+                    (t0 + t_muscle, c(X_MUSCLE), pitch + (p1 - pitch) * .5, yaw + (y1 - yaw) * .5),
+                    (t0 + t_pleura, c(X_PLEURA), p1, y1),
+                    (t0 + t_end, c(X_PLEURA), p1, y1)])
 
 
 class FakeBoard:
@@ -94,7 +95,7 @@ class FakeBoard:
     def __init__(self, trajectory: Optional[Callable[[float], Tuple[int, int, int]]] = None, boot_tick_ms: int = 5000,
                  zero_enc: bool = False, auto_advance_ms: int = 0, port: str = "FAKE", baudrate: int = 2000000):
         self.port, self.baudrate, self.timeout, self.write_timeout = port, baudrate, 0, 0.05
-        self.trajectory = trajectory or (lambda t: (0, 0, 400))
+        self.trajectory = trajectory or (lambda t: (0, 400, 0))
         self.zero_enc = zero_enc
         self.auto_advance_ms = auto_advance_ms          # in_waiting advances fake time by this many ms (for threaded readers)
         self.is_open = True

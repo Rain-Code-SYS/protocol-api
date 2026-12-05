@@ -93,16 +93,16 @@ class ServiceTests(unittest.TestCase):
         self.assertTrue(self.svc.state()["needs_rezero"])
         self.assertEqual(self.svc.config["Linear_INS"]["home_val"], -10.0)
         self.assertEqual({j: c["encoder_id"] for j, c in self.svc.config.items()},
-                         {"Joint_YAW": "Enc_2", "Joint_PITCH": "Enc_3", "Linear_INS": "Enc_1"})
+                         {"Joint_YAW": "Enc_3", "Joint_PITCH": "Enc_2", "Linear_INS": "Enc_1"})
 
     def test_loads_partial_and_bad_file(self):
         with open(self.path, "w", encoding="utf-8") as f:
-            json.dump({"Joint_YAW": {"encoder_id": "Enc_3", "cpr": 2000, "offset": 7, "home_val": 5, "invert": True},
+            json.dump({"Joint_YAW": {"encoder_id": "Enc_2", "cpr": 2000, "offset": 7, "home_val": 5, "invert": True},
                        "Joint_PITCH": {"encoder_id": "Enc_9", "cpr": -1, "home_val": 1}, "Linear_INS": {"home_val": float("nan")},
                        "needs_rezero": False}, f)
         cfg = EncoderService(self.path).config
-        # Yaw ขอ Enc_3 ซ้ำกับ Pitch (ค่าตั้งต้น) -> ทั้งชุดกลับไปจับคู่ encoder ตาม reference แต่ค่าอื่นที่ใช้ได้ยังอยู่
-        self.assertEqual(cfg["Joint_YAW"], {"encoder_id": "Enc_2", "cpr": 2000, "offset": 7, "home_val": 5.0, "invert": True})
+        # Yaw ขอ Enc_2 ซ้ำกับ Pitch (ค่าตั้งต้น) -> ทั้งชุดกลับไปจับคู่ encoder ตามค่าเริ่มต้น (yaw=Enc_3) แต่ค่าอื่นที่ใช้ได้ยังอยู่
+        self.assertEqual(cfg["Joint_YAW"], {"encoder_id": "Enc_3", "cpr": 2000, "offset": 7, "home_val": 5.0, "invert": True})
         self.assertEqual(cfg["Joint_PITCH"]["cpr"], 1600)
         self.assertEqual(cfg["Linear_INS"]["home_val"], -10.0)
         with open(self.path, "w") as f:
@@ -149,7 +149,7 @@ class ServiceTests(unittest.TestCase):
         self.svc.config["Joint_YAW"]["offset"] = 50
         self.svc.set_config({"Joint_YAW": {"cpr": 2000, "home_val": 15.5, "invert": True}})
         self.assertEqual(self.svc.config["Joint_YAW"],
-                         {"encoder_id": "Enc_2", "cpr": 2000, "offset": 50, "home_val": 15.5, "invert": True})
+                         {"encoder_id": "Enc_3", "cpr": 2000, "offset": 50, "home_val": 15.5, "invert": True})
         saved = _jload(self.path)
         self.assertEqual(saved["Joint_YAW"]["cpr"], 2000)
         self.assertTrue(saved["needs_rezero"])
@@ -157,7 +157,7 @@ class ServiceTests(unittest.TestCase):
     def test_changing_encoder_resets_offset(self):
         self.svc.config["Joint_YAW"]["offset"] = 50
         self.svc.config["Joint_PITCH"]["offset"] = 60
-        self.svc.set_config({"Joint_YAW": {"encoder_id": "Enc_3"}, "Joint_PITCH": {"encoder_id": "Enc_2"}})
+        self.svc.set_config({"Joint_YAW": {"encoder_id": "Enc_2"}, "Joint_PITCH": {"encoder_id": "Enc_3"}})
         self.assertEqual((self.svc.config["Joint_YAW"]["offset"], self.svc.config["Joint_PITCH"]["offset"]), (0, 0))
         self.assertEqual(self.svc.config["Linear_INS"]["offset"], 0)
 
@@ -176,7 +176,7 @@ class ServiceTests(unittest.TestCase):
                {"Joint_YAW": {"home_val": float("nan")}},
                {"Joint_YAW": {"home_val": "x"}},
                {"Joint_YAW": {"invert": "yes"}},
-               {"Joint_YAW": {"encoder_id": "Enc_3"}}]  # ซ้ำกับ Pitch
+               {"Joint_YAW": {"encoder_id": "Enc_2"}}]  # ซ้ำกับ Pitch (Enc_2)
         for body in bad:
             with self.subTest(body=body):
                 with self.assertRaises(ValueError):
@@ -200,7 +200,7 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(home_counts("Linear_INS", -10, 1600), -268)
 
     def test_zero_round_trip_deg_and_mm(self):
-        self.live(e1=5000, e2=-1234, e3=777)
+        self.live(e1=5000, e2=777, e3=-1234)   # yaw = Enc_3, pitch = Enc_2
         r = self.svc.zero("Joint_YAW")
         self.assertEqual((r["offset"], r["home_val"], r["unit"]), (-1234, 0.0, "deg"))
         self.assertAlmostEqual(r["value"], 0.0)

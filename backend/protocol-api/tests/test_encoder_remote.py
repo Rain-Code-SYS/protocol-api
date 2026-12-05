@@ -52,11 +52,11 @@ class RemoteEncoderTests(unittest.TestCase):
         a = self.hub.get(self.alice)
         a.ingest(1, 5, 6, 7)
         r = a.zero("Joint_PITCH")
-        self.assertEqual(r["offset"], 7 - 400)         # home 90 deg = 400 counts
+        self.assertEqual(r["offset"], 6 - 400)         # pitch = Enc_2 (=6); home 90 deg = 400 counts
         self.assertAlmostEqual(r["value"], 90.0)
         self.assertEqual(self.hub.get(self.bob).config["Joint_PITCH"]["offset"], 0)
         again = EncoderHub(self.db).get(self.alice)      # รีสตาร์ตเซิร์ฟเวอร์ = สร้างใหม่จาก DB
-        self.assertEqual(again.config["Joint_PITCH"]["offset"], 7 - 400)
+        self.assertEqual(again.config["Joint_PITCH"]["offset"], 6 - 400)
 
     def test_set_config_persists_and_validates(self):
         a = self.hub.get(self.alice)
@@ -64,7 +64,7 @@ class RemoteEncoderTests(unittest.TestCase):
         got = EncoderHub(self.db).get(self.alice).config["Joint_YAW"]
         self.assertEqual((got["cpr"], got["home_val"], got["invert"]), (1000, 12.5, True))
         with self.assertRaises(ValueError):
-            a.set_config({"Joint_YAW": {"encoder_id": "Enc_3"}})   # ซ้ำกับ Pitch
+            a.set_config({"Joint_YAW": {"encoder_id": "Enc_2"}})   # ซ้ำกับ Pitch (Enc_2)
         self.assertEqual(a.config["Joint_YAW"]["cpr"], 1000)
 
     OLD = {"Joint_YAW": {"encoder_id": "Enc_1", "ppr": 2048, "offset": 5},
@@ -201,9 +201,9 @@ class IngestApiTests(unittest.TestCase):
         self.assertTrue(self.http.get("/simulation/pose", headers=a).json()["connected"])
         self.assertFalse(self.http.get("/simulation/pose", headers=b).json()["connected"])
         r = self.http.post("/encoder/zero/Joint_PITCH", headers=a).json()
-        self.assertEqual((r["offset"], r["home_val"], r["unit"]), (7 - 400, 90.0, "deg"))
+        self.assertEqual((r["offset"], r["home_val"], r["unit"]), (6 - 400, 90.0, "deg"))
         r = self.http.post("/encoder/zero/Joint_PITCH", json={"home_val": 0}, headers=a).json()
-        self.assertEqual((r["offset"], r["home_val"]), (7, 0.0))
+        self.assertEqual((r["offset"], r["home_val"]), (6, 0.0))
         self.assertEqual(self.http.post("/encoder/zero/Joint_PITCH", json={"home_val": "x"}, headers=a).status_code, 422)
         self.assertEqual(self.http.post("/encoder/zero/Nope", headers=a).status_code, 404)
         self.assertEqual(self.http.post("/encoder/zero/Joint_PITCH", headers=b).status_code, 409)
@@ -221,7 +221,7 @@ class IngestApiTests(unittest.TestCase):
         r = self.http.put("/encoder/config", json={"Joint_YAW": {"cpr": 2000, "home_val": 3.0, "invert": True}}, headers=h)
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.json()["config"]["Joint_YAW"]["cpr"], 2000)
-        bad = self.http.put("/encoder/config", json={"Joint_YAW": {"encoder_id": "Enc_3"}}, headers=h)
+        bad = self.http.put("/encoder/config", json={"Joint_YAW": {"encoder_id": "Enc_2"}}, headers=h)
         self.assertEqual(bad.status_code, 400)
         self.assertEqual(self.http.put("/encoder/config", json={"Joint_YAW": {"cpr": 0}}, headers=h).status_code, 422)
 

@@ -233,10 +233,10 @@ class TransformTests(unittest.TestCase):
 class DepthFormulaTests(unittest.TestCase):
     """ความลึก x = linear_mm ตรงๆ (ไม่มี free_before): Linear home -10 mm ที่ hard stop, x = 0 ที่ผิวหนัง"""
 
-    def test_default_axes_match_reference_mapping(self):
+    def test_default_axes_mapping(self):
         m = make_model()
         self.assertEqual({k: (a.channel, a.cpr, a.offset, a.home_val, a.invert) for k, a in m.axes.items()},
-                         {"yaw": ("enc2", 1600.0, 0, 0.0, False), "pitch": ("enc3", 1600.0, 0, 90.0, False),
+                         {"yaw": ("enc3", 1600.0, 0, 0.0, False), "pitch": ("enc2", 1600.0, 0, 90.0, False),
                           "linear": ("enc1", 1600.0, 0, -10.0, False)})
 
     def test_depth_is_linear_mm_without_free_before(self):
@@ -256,7 +256,7 @@ class DepthFormulaTests(unittest.TestCase):
 
     def test_pose_angles(self):
         m = make_model()
-        p = m.pose(0, 200, 400)      # enc2 = yaw 45 deg, enc3 = pitch 90 deg
+        p = m.pose(0, 400, 200)      # enc3 = yaw 45 deg, enc2 = pitch 90 deg
         self.assertAlmostEqual(p["yaw_deg"], 45.0)
         self.assertAlmostEqual(p["pitch_deg"], 90.0)
         self.assertAlmostEqual(p["lung_mm"], 34.5)

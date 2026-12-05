@@ -72,14 +72,23 @@ test('tissue zones come from the HAPTIC_* constants', () => {
 test('default Linear home gives depth -10 mm, offset zero at hard stop gives x = 0 at skin', () => {
   const m = new HapticModel();
   m.applyEncoderConfig({
-    Joint_YAW: {encoder_id: 'Enc_2', cpr: 1600, offset: 0, home_val: 0, invert: false},
-    Joint_PITCH: {encoder_id: 'Enc_3', cpr: 1600, offset: 0, home_val: 90, invert: false},
+    Joint_YAW: {encoder_id: 'Enc_3', cpr: 1600, offset: 0, home_val: 0, invert: false},
+    Joint_PITCH: {encoder_id: 'Enc_2', cpr: 1600, offset: 0, home_val: 90, invert: false},
     Linear_INS: {encoder_id: 'Enc_1', cpr: 1600, offset: 1268, home_val: -10, invert: false},
   });
-  const p = m.pose(1000, 0, 400);   // enc1 = raw 1000 -> net -268 -> -10 mm
+  const p = m.pose(1000, 400, 0);   // enc1 = raw 1000 -> net -268 -> -10 mm
   assert.ok(Math.abs(p.depth_mm + 10) < 0.004);
   assert.ok(close(p.pitch_deg, 90.0));
-  assert.equal(m.pose(1268, 0, 400).depth_mm, 0);            // net 0 -> skin
+  assert.equal(m.pose(1268, 400, 0).depth_mm, 0);            // net 0 -> skin
+});
+
+test('default encoder mapping is yaw=Enc_3, pitch=Enc_2, linear=Enc_1 (INTENTIONALLY differs from the reference, which has yaw=Enc_2/pitch=Enc_3; measured on the real device)', () => {
+  const m = new HapticModel();
+  assert.deepEqual({yaw: m.axes.yaw.channel, pitch: m.axes.pitch.channel, linear: m.axes.linear.channel},
+    {yaw: 'enc3', pitch: 'enc2', linear: 'enc1'});
+  const j = m.jointValues(0, 400, 200);   // enc2 = pitch 90 deg, enc3 = yaw 45 deg
+  assert.ok(close(j.pitch_deg, 90.0) && close(j.yaw_deg, 45.0));
+  assert.ok(close(m.jointValues(1600, 0, 0).linear_mm, 59.72, 0.01));
 });
 
 test('Trig3 is off by default: state still computed, no command', () => {
