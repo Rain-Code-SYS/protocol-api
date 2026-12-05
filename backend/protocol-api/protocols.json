@@ -111,5 +111,132 @@
         "description": "No lung contact=0, Lung contact=1"
       }
     ]
+  },
+  "firmware_data": {
+    "protocol_id": "firmware_data",
+    "name": "Firmware DATA Telemetry (Board->Host)",
+    "version": "1.0.0",
+    "format_type": "delimited",
+    "delimiter": ";",
+    "prefix": "DATA",
+    "fields": [
+      {
+        "name": "timestamp",
+        "data_type": "int",
+        "byte_length": null,
+        "description": "Board time ms"
+      },
+      {
+        "name": "enc1",
+        "data_type": "int",
+        "byte_length": null,
+        "description": "Encoder 1 raw count"
+      },
+      {
+        "name": "enc2",
+        "data_type": "int",
+        "byte_length": null,
+        "description": "Encoder 2 raw count"
+      },
+      {
+        "name": "enc3",
+        "data_type": "int",
+        "byte_length": null,
+        "description": "Encoder 3 raw count"
+      },
+      {
+        "name": "force_mN",
+        "data_type": "int",
+        "byte_length": null,
+        "description": "Resistance force in mN (host: /1000 = N, 0-12)"
+      },
+      {
+        "name": "voltage_mV",
+        "data_type": "int",
+        "byte_length": null,
+        "description": "Control voltage in mV (host: /1000 = V, 0-3.3)"
+      },
+      {
+        "name": "dac_raw",
+        "data_type": "int",
+        "byte_length": null,
+        "description": "DAC value 0-4095"
+      },
+      {
+        "name": "duty_x10",
+        "data_type": "int",
+        "byte_length": null,
+        "description": "PWM duty in 0.1 percent units (host: /10 = %)"
+      },
+      {
+        "name": "pwm_raw",
+        "data_type": "int",
+        "byte_length": null,
+        "description": "PWM compare value 0-8499"
+      }
+    ]
+  },
+  "firmware_ping": {
+    "protocol_id": "firmware_ping",
+    "name": "Firmware PING (Host->Board)",
+    "version": "1.0.0",
+    "format_type": "delimited",
+    "delimiter": ";",
+    "prefix": "PING",
+    "fields": [
+      {
+        "name": "t_us",
+        "data_type": "int",
+        "byte_length": null,
+        "description": "Host time in microseconds"
+      }
+    ]
+  },
+  "firmware_pong": {
+    "protocol_id": "firmware_pong",
+    "name": "Firmware PONG (Board->Host)",
+    "version": "1.0.0",
+    "format_type": "delimited",
+    "delimiter": ";",
+    "prefix": "PONG",
+    "fields": [
+      {
+        "name": "sent_us",
+        "data_type": "int",
+        "byte_length": null,
+        "description": "Echo of PING t_us"
+      },
+      {
+        "name": "stm_tick_ms",
+        "data_type": "int",
+        "byte_length": null,
+        "description": "Board tick ms"
+      }
+    ]
+  },
+  "firmware_reset_mem": {
+    "protocol_id": "firmware_reset_mem",
+    "name": "Firmware RESET_MEM (Host->Board)",
+    "version": "1.0.0",
+    "format_type": "delimited",
+    "delimiter": ";",
+    "prefix": "RESET_MEM",
+    "fields": []
+  },
+  "firmware_zero_enc": {
+    "protocol_id": "firmware_zero_enc",
+    "name": "Firmware ZERO_ENC (Host->Board, needs firmware patch)",
+    "version": "1.0.0",
+    "format_type": "delimited",
+    "delimiter": ";",
+    "prefix": "ZERO_ENC",
+    "fields": [
+      {
+        "name": "counts",
+        "data_type": "int",
+        "byte_length": null,
+        "description": "Encoder 1 count to load"
+      }
+    ]
   }
 }

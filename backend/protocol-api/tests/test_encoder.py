@@ -52,85 +52,181 @@ class Protocol2SchemaTests(unittest.TestCase):
             self.client.parse_message("trig_protocol_2", "0.0;15.0;10.0;1")
 
 
+DATA_LINE = "DATA;15230;1024;-512;3071;1500;825;1024;250;2125"
+DATA_TUPLE = (15230, 1024, -512, 3071, 1.5, 0.825, 1024, 25.0, 2125)
+
+
 class ReaderParseLineTests(unittest.TestCase):
-    def test_valid_lines(self):
+    def test_valid_legacy_lines(self):
         for line, expected in [
             ("15230;1024;-512;3071", (15230, 1024, -512, 3071)),
             ("15230;1024;-512;3071\r\n", (15230, 1024, -512, 3071)),
             ("  0;0;0;0  ", (0, 0, 0, 0)),
-            ("1368950;-24;194;1321;0;0;0", (1368950, -24, 194, 1321)),  # เฟิร์มแวร์ส่งฟิลด์ต่อท้าย: ข้ามส่วนเกิน
+            ("1368950;-24;194;1321;0;0;0", (1368950, -24, 194, 1321)),  # ฟิลด์ต่อท้ายถูกข้าม
+            (DATA_LINE, (15230, 1024, -512, 3071)),                     # DATA 10 ฟิลด์ -> 4 ค่าแรก
         ]:
             with self.subTest(line=line):
+                self.assertEqual(encoder_reader.parse_line(line), expected)
                 self.assertEqual(EncoderStreamReader.parse_line(line), expected)
 
     def test_invalid_lines_return_none(self):
-        for line in ("", "\n", "1;2;3", "a;b;c;d", "1;2;3;4.5", "1,2,3,4", "1;2;3;x;0;0;0"):
+        for line in ("", "\n", "1;2;3", "a;b;c;d", "1;2;3;4.5", "1,2,3,4", "1;2;3;x;0;0;0",
+                     "DATA;1;2;3", "DATA;1;2;3;4;5;6;7;8", "DATA;1;2;3;4;5;6;7;8;9;10", "PONG;1;2"):
             with self.subTest(line=line):
-                self.assertIsNone(EncoderStreamReader.parse_line(line))
+                self.assertIsNone(encoder_reader.parse_line(line))
+
+
+class ParseDataPongTests(unittest.TestCase):
+    def test_baud_constant(self):
+        self.assertEqual(encoder_reader.BAUD_RATE, 2000000)
+
+    def test_valid_data_scaling(self):
+        d = encoder_reader.parse_data_line(DATA_LINE + "\r\n")
+        self.assertEqual(d, DATA_TUPLE)
+        # force mN/1000, mV/1000, duty_x10/10
+        self.assertEqual(encoder_reader.parse_data_line("DATA;1;2;3;4;12000;3300;4095;1000;8499")[4:],
+                         (12.0, 3.3, 4095, 100.0, 8499))
+
+    def test_bad_data(self):
+        for line in ("", "DATA", "DATA;1;2;3;4;5;6;7;8", "DATA;1;2;3;4;5;6;7;8;x", "DATA;1;2;3;4;5;6;7;8;9;0",
+                     "DATA;15230;1024;-51", "garbage", "\xffDATA;1;2;3;4;5;6;7;8;9x", "1;2;3;4"):
+            with self.subTest(line=line):
+                self.assertIsNone(encoder_reader.parse_data_line(line))
+
+    def test_pong(self):
+        self.assertEqual(encoder_reader.parse_pong_line("PONG;123456;7890\r\n"), (123456, 7890))
+        for line in ("PONG;1", "PONG;1;2;3", "PONG;a;2", "PING;1;2", ""):
+            with self.subTest(line=line):
+                self.assertIsNone(encoder_reader.parse_pong_line(line))
 
 
 class FakeSerial:
-    def __init__(self, lines=()):
-        self.lines = list(lines)
-        self.is_open = True
-        self.reset_called = False
+    """พอร์ตจำลอง: feed() ใส่ไบต์ที่จะ 'มาถึง', เก็บสิ่งที่เขียนใน written"""
 
-    def readline(self):
-        return self.lines.pop(0) if self.lines else b""  # หมดเวลา → bytes ว่าง
+    def __init__(self, chunks=()):
+        self.buf = bytearray()
+        for c in chunks:
+            self.buf.extend(c)
+        self.is_open = True
+        self.reset_called = 0
+        self.reset_out_called = 0
+        self.written = []
+        self.flushed = 0
+
+    def feed(self, data):
+        self.buf.extend(data)
+
+    @property
+    def in_waiting(self):
+        return len(self.buf)
+
+    def read(self, n):
+        out = bytes(self.buf[:n])
+        del self.buf[:n]
+        return out
+
+    def write(self, data):
+        self.written.append(data)
+
+    def flush(self):
+        self.flushed += 1
 
     def reset_input_buffer(self):
-        self.reset_called = True
+        self.reset_called += 1
+
+    def reset_output_buffer(self):
+        self.reset_out_called += 1
 
     def close(self):
         self.is_open = False
 
 
+def reader_with(fake):
+    r = EncoderStreamReader()
+    r.ser = fake
+    return r
+
+
 class ReaderSerialTests(unittest.TestCase):
-    def test_defaults_match_sample(self):
+    def test_default_baud_is_2000000(self):
         r = EncoderStreamReader()
-        self.assertEqual((r.port, r.baud_rate, r.timeout), ("COM16", 230400, 1))
+        self.assertEqual((r.port, r.baud_rate), ("COM16", 2000000))
 
-    def test_read_data(self):
-        r = EncoderStreamReader()
-        r.ser = FakeSerial([b"1000;1;2;3\n", b"1010;4;5;6\r\n"])
-        self.assertEqual(r.read_data(), (1000, 1, 2, 3))
-        self.assertEqual(r.read_data(), (1010, 4, 5, 6))
-
-    def test_read_data_timeout_and_garbage(self):
-        r = EncoderStreamReader()
-        r.ser = FakeSerial([b"", b"garbage\n", b"\xff1000;1;2;3\n"])
-        self.assertIsNone(r.read_data())            # timeout
-        self.assertIsNone(r.read_data())            # บรรทัดเสีย
-        self.assertEqual(r.read_data(), (1000, 1, 2, 3))  # ไบต์ไม่ใช่ utf-8 ถูกข้าม
-
-    def test_last_raw_keeps_the_unparsed_line(self):
-        r = EncoderStreamReader()
-        self.assertEqual(r.last_raw, "")
-        r.ser = FakeSerial([b"hello\r\n"])
-        self.assertIsNone(r.read_data())
-        self.assertEqual(r.last_raw, "hello\r\n")
-
-    def test_read_data_without_connection(self):
-        r = EncoderStreamReader()
-        self.assertIsNone(r.read_data())
-        r.ser = FakeSerial()
+    def test_poll_without_connection(self):
+        self.assertEqual(EncoderStreamReader().poll(), [])
+        r = reader_with(FakeSerial())
         r.ser.is_open = False
+        self.assertEqual(r.poll(), [])
+
+    def test_latest_data_wins_and_pong_separate(self):
+        r = reader_with(FakeSerial([
+            b"PONG;100;200\r\n",
+            b"DATA;1;1;1;1;0;0;0;0;0\r\n",
+            b"DATA;2;5;6;7;2500;1650;2048;500;4250\r\n",
+        ]))
+        self.assertEqual(r.poll(), [
+            ("PONG", (100, 200)),
+            ("DATA", (2, 5, 6, 7, 2.5, 1.65, 2048, 50.0, 4250)),
+        ])
+        self.assertEqual(r.poll(), [])
+
+    def test_partial_line_is_kept_until_newline(self):
+        r = reader_with(FakeSerial([b"DATA;15230;1024;-512;3071;15"]))
+        self.assertEqual(r.poll(), [])
+        r.ser.feed(b"00;825;1024;250;2125\n")
+        self.assertEqual(r.poll(), [("DATA", DATA_TUPLE)])
+
+    def test_garbage_and_truncated_become_raw_other(self):
+        r = reader_with(FakeSerial([b"hello\n", b"\n", b"DATA;1;2;3\n", b"PONG;1\n", b"PONG;a;b\n",
+                                    b"DATA;3;1;2;3;1000;0;0;0;0\n"]))
+        pk = r.poll()
+        self.assertEqual(pk[:-1], [("RAW_OTHER", "hello"), ("RAW_OTHER", "DATA;1;2;3"),
+                                   ("RAW_OTHER", "PONG;1"), ("RAW_OTHER", "PONG;a;b")])
+        self.assertEqual(pk[-1], ("DATA", (3, 1, 2, 3, 1.0, 0.0, 0, 0.0, 0)))
+        self.assertEqual(r.bad_lines, 4)
+        self.assertEqual(r.last_raw, "DATA;3;1;2;3;1000;0;0;0;0")
+
+    def test_xff_prefix_bytes_ignored(self):
+        r = reader_with(FakeSerial([b"\xffDATA;9;1;2;3;0;0;0;0;0\n"]))
+        self.assertEqual(r.poll(), [("DATA", (9, 1, 2, 3, 0.0, 0.0, 0, 0.0, 0))])
+
+    def test_commands_are_flushed_in_order(self):
+        r = reader_with(FakeSerial())
+        r.queue_command("RESET_MEM")
+        sent_us = r.queue_ping()
+        self.assertIsInstance(sent_us, int)
+        r.poll()
+        self.assertEqual(r.ser.written, [b"RESET_MEM\n", f"PING;{sent_us}\n".encode()])
+        self.assertEqual(r.ser.flushed, 1)
+        r.poll()
+        self.assertEqual(len(r.ser.written), 2)  # คิวว่างแล้ว ไม่ส่งซ้ำ
+
+    def test_rx_buffer_is_capped_without_newline(self):
+        r = reader_with(FakeSerial([b"x" * (encoder_reader.MAX_RX_BUFFER + 5000)]))
+        r.poll()
+        self.assertLessEqual(len(r.rx_buffer), encoder_reader.MAX_RX_BUFFER)
+        r.ser.feed(b"\nDATA;1;2;3;4;5;6;7;8;9\n")
+        self.assertEqual(r.poll()[-1][0], "DATA")
+
+    def test_read_data_compat(self):
+        r = reader_with(FakeSerial([b"DATA;1000;1;2;3;0;0;0;0;0\n"]))
+        self.assertEqual(r.read_data(), (1000, 1, 2, 3))
         self.assertIsNone(r.read_data())
 
-    def test_connect_success(self):
+    def test_connect_success_drops_first_partial_line(self):
         fake = FakeSerial()
-        fake_serial_module = types.SimpleNamespace(Serial=mock.Mock(return_value=fake), SerialException=OSError)
-        with mock.patch.object(encoder_reader, "serial", fake_serial_module), \
-                mock.patch.object(encoder_reader.time, "sleep") as sleep:
-            r = EncoderStreamReader(port="COM7", baud_rate=115200)
+        mod = types.SimpleNamespace(Serial=mock.Mock(return_value=fake), SerialException=OSError)
+        with mock.patch.object(encoder_reader, "serial", mod):
+            r = EncoderStreamReader(port="COM7")
             self.assertTrue(r.connect())
-        fake_serial_module.Serial.assert_called_once_with("COM7", 115200, timeout=1)
-        sleep.assert_called_once_with(2)
-        self.assertTrue(fake.reset_called)
+        mod.Serial.assert_called_once_with(port="COM7", baudrate=2000000, timeout=0, write_timeout=0.05)
+        self.assertEqual((fake.reset_called, fake.reset_out_called), (1, 1))
+        fake.feed(b"1;1;1;1;1;1;1;1;9\nDATA;5;1;2;3;0;0;0;0;0\n")  # ท่อนท้ายของบรรทัดที่ขาด
+        self.assertEqual(r.poll(), [("DATA", (5, 1, 2, 3, 0.0, 0.0, 0, 0.0, 0))])
 
     def test_connect_failure(self):
-        fake_serial_module = types.SimpleNamespace(Serial=mock.Mock(side_effect=OSError("busy")), SerialException=OSError)
-        with mock.patch.object(encoder_reader, "serial", fake_serial_module):
+        mod = types.SimpleNamespace(Serial=mock.Mock(side_effect=OSError("busy")), SerialException=OSError)
+        with mock.patch.object(encoder_reader, "serial", mod):
             self.assertFalse(EncoderStreamReader().connect())
 
     def test_connect_without_pyserial(self):
@@ -138,11 +234,46 @@ class ReaderSerialTests(unittest.TestCase):
             self.assertFalse(EncoderStreamReader().connect())
 
     def test_close(self):
-        r = EncoderStreamReader()
-        r.ser = FakeSerial()
+        r = reader_with(FakeSerial())
         r.close()
         self.assertFalse(r.ser.is_open)
         r.close()  # ปิดซ้ำต้องไม่ error
+
+
+class MainDefaultBaudTests(unittest.TestCase):
+    def test_encoder_connect_body_default_baud(self):
+        import main
+        self.assertEqual(main.EncoderConnectBody().baud, 2000000)
+
+
+class FirmwareSchemaTests(unittest.TestCase):
+    def setUp(self):
+        self.client = offline_client()
+
+    def test_data_schema_parses_with_legacy_names(self):
+        d = self.client.parse_message("firmware_data", DATA_LINE)
+        self.assertEqual((d["timestamp"], d["enc1"], d["enc2"], d["enc3"]), (15230, 1024, -512, 3071))
+        self.assertEqual((d["force_mN"], d["voltage_mV"], d["dac_raw"], d["duty_x10"], d["pwm_raw"]),
+                         (1500, 825, 1024, 250, 2125))
+
+    def test_data_schema_rejects_wrong_tag_or_count(self):
+        for bad in ("XXXX;1;2;3;4;5;6;7;8;9", "DATA;1;2;3", "1;2;3;4;5;6;7;8;9;10"):
+            with self.subTest(line=bad):
+                with self.assertRaises(ValueError):
+                    self.client.parse_message("firmware_data", bad)
+
+    def test_ping_pong_reset(self):
+        self.assertEqual(self.client.parse_message("firmware_pong", "PONG;5;6"), {"sent_us": 5, "stm_tick_ms": 6})
+        self.assertEqual(self.client.parse_message("firmware_ping", "PING;77"), {"t_us": 77})
+        self.assertEqual(self.client.build_message("firmware_ping", {"t_us": 77}), "PING;77")
+        self.assertEqual(self.client.parse_message("firmware_reset_mem", "RESET_MEM"), {})
+        self.assertEqual(self.client.build_message("firmware_reset_mem", {}), "RESET_MEM")
+        self.assertEqual(self.client.parse_message("firmware_zero_enc", "ZERO_ENC;-268"), {"counts": -268})
+
+    def test_legacy_protocol2_unchanged(self):
+        with self.assertRaises(ValueError):
+            self.client.parse_message("trig_protocol_2", DATA_LINE)
+
 
 
 class AxisCalibrationTests(unittest.TestCase):

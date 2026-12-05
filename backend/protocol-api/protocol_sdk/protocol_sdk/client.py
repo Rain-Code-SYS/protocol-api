@@ -34,6 +34,14 @@ class ProtocolClient:
         fields = schema.get("fields", [])
         
         values = raw_string.strip().split(delimiter)
+        # Schema ที่มี "prefix" (เช่น DATA / PONG / PING) ขึ้นต้นด้วยแท็กที่ไม่ใช่ฟิลด์: ต้องตรงและถูกตัดออกก่อนนับฟิลด์
+        prefix = schema.get("prefix")
+        if prefix:
+            if not values or values[0] != prefix:
+                raise ValueError(f"ข้อความต้องขึ้นต้นด้วยแท็ก '{prefix}'")
+            values = values[1:]
+        elif len(fields) == 0:
+            values = [v for v in values if v != ""]
         if len(values) != len(fields):
             raise ValueError(f"จำนวนฟิลด์ไม่ตรงกับ Schema: คาดหวัง {len(fields)} ได้รับ {len(values)}")
         
@@ -65,6 +73,9 @@ class ProtocolClient:
                 raise KeyError(f"ข้อมูลขาดฟิลด์ '{name}' ตามที่ระบุใน Schema")
             value_list.append(str(data[name]))
 
+        prefix = schema.get("prefix")
+        if prefix:
+            value_list.insert(0, prefix)
         return delimiter.join(value_list)
 
     def decode_bitfield(self, protocol_id: str, value: int) -> Dict[str, Any]:

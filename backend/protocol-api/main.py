@@ -12,6 +12,7 @@ import threading
 
 from auth_service import AuthError, AuthService
 from db import Database
+from encoder_reader import BAUD_RATE
 from encoder_remote import DbEncoderService, EncoderHub
 from encoder_service import EncoderService, list_serial_ports
 from tissue_model import TissueResistanceModel
@@ -263,7 +264,7 @@ class EncoderJointConfig(BaseModel):
 
 class EncoderConnectBody(BaseModel):
     port: Optional[str] = None                  # ไม่ระบุ = เลือกให้เองเมื่อเครื่องเห็นพอร์ตเดียว
-    baud: int = Field(default=230400, ge=1)
+    baud: int = Field(default=BAUD_RATE, ge=1)
 
 _I32 = 2 ** 31
 
