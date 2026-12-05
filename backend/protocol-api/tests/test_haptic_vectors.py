@@ -18,8 +18,8 @@ class HapticVectorsUpToDate(unittest.TestCase):
     def test_stored_vectors_match_current_python_model(self):
         with open(gen.OUT, encoding="utf-8") as f:
             stored = json.load(f)
-        fresh = [gen.build_case("default-config", gen.DEFAULT_CONFIG, False, 1),
-                 gen.build_case("custom-config", gen.CUSTOM_CONFIG, True, 2)]
+        fresh = gen.build_all_cases()
+        self.assertEqual(len(stored["cases"]), len(fresh))
         for want, got in zip(stored["cases"], fresh):
             self.assertEqual(len(want["steps"]), len(got["steps"]))
             for i, (a, b) in enumerate(zip(want["steps"], got["steps"])):
@@ -28,9 +28,27 @@ class HapticVectorsUpToDate(unittest.TestCase):
                         self.assertEqual(a, b)
                         continue
                     self.assertEqual((a["ts"], a["e"], a["touch"], a["lung"]), (b["ts"], b["e"], b["touch"], b["lung"]))
-                    self.assertEqual(a["cmd"], b["cmd"])   # แรงดัน V ปัดทศนิยม 3 ตำแหน่ง: ข้อความต้องตรงกันทุกตัวอักษร
+                    self.assertEqual(a["cmd"], b["cmd"])   # แรงดัน V ปัดทศนิยม 3 ตำแหน่ง: ข้อความต้องตรงกันทุกตัวอักษร (None = send_v ปิด)
+                    for k in a["step"]:
+                        self.assertTrue(close(a["step"][k], b["step"][k]), k)
                     for k in a["pose"]:
                         self.assertTrue(close(a["pose"][k], b["pose"][k]), k)
+
+    def test_stored_kinematics_match_current_python(self):
+        with open(gen.OUT, encoding="utf-8") as f:
+            stored = json.load(f)
+        self.assertEqual(stored["kinematics"], json.loads(json.dumps(gen.build_kinematics())))
+        self.assertEqual(stored["constants"], {"PULLEY_PD_MM": 19.01, "ENC_CPR": 1600})
+
+    def test_vectors_exercise_both_send_v_modes_and_nonzero_voltage(self):
+        with open(gen.OUT, encoding="utf-8") as f:
+            cases = {c["name"]: c for c in json.load(f)["cases"]}
+        off = [s for s in cases["default-config"]["steps"] if s["op"] == "sample"]
+        on = [s for s in cases["custom-config"]["steps"] if s["op"] == "sample"]
+        self.assertTrue(all(s["cmd"] is None for s in off))
+        self.assertTrue(any(s["step"]["volt"] > 0 for s in off))    # คำนวณแรงต่อแม้ไม่ส่ง V
+        self.assertTrue(any(s["cmd"] not in (None, "0.0") for s in on))
+        self.assertTrue(any(s["lung"] for s in on))
 
     def test_float_reprs_are_python_str(self):
         with open(gen.OUT, encoding="utf-8") as f:

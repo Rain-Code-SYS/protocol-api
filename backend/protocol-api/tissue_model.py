@@ -1,6 +1,7 @@
 import copy
 import json
 import math
+import os
 import threading
 from dataclasses import dataclass
 from typing import Any, Dict, Optional, Tuple
@@ -15,55 +16,111 @@ from protocol_sdk.client import ProtocolClient
 #
 # ⚠️ ค่า Pediatric / Geriatric เป็น "ค่าตั้งต้นสำหรับทดลอง" (placeholder) เพื่อให้เห็นความต่างของแต่ละเคส
 #    ยังไม่ได้อ้างอิงงานวิจัยหรือการวัดจริง ควรปรับตามข้อมูลทางคลินิก/การ calibrate ฮาร์ดแวร์
-#    ส่วน Adult เท่ากับค่าเดิมของโมเดล (k_skin=1200 N/m, x_p=3 mm)
+#    ส่วน Adult เท่ากับค่าเดิมของโมเดล (k_skin=1200 N/m)
 #   - k_skin : ความแข็งผิวหนัง (N/m)
-#   - x_p    : ระยะที่ผิวหนังถูกยืดจนเข็มทะลุ (m) → แรงสูงสุดก่อนทะลุ = k_skin * x_p
 # =============================================================================
 AGE_SKIN_PROFILES: Dict[int, Dict[str, Any]] = {
-    0: {"label": "Pediatric", "k_skin": 800.0,  "x_p": 0.0020},
-    1: {"label": "Adult",     "k_skin": 1200.0, "x_p": 0.0030},
-    2: {"label": "Geriatric", "k_skin": 1000.0, "x_p": 0.0025},
+    0: {"label": "Pediatric", "k_skin": 800.0},
+    1: {"label": "Adult",     "k_skin": 1200.0},
+    2: {"label": "Geriatric", "k_skin": 1000.0},
 }
+# หมายเหตุ: ไม่มี x_p ต่อโปรไฟล์อายุแล้ว — เกณฑ์ชั้นเนื้อเยื่อทุกกลุ่มอายุใช้ HAPTIC_* ชุดเดียวกับ firmware (ดูด้านล่าง)
 
 # =============================================================================
-# 🔌 เอาต์พุต Trig Protocol 3: ส่ง "แรงดัน V" ค่าเดียว ช่วง 0 – 3.3 V (ไม่มี Ki / Kv / bp / by แล้ว)
-#   V = |tau_total| / TAU_FULL_SCALE * V_MAX  (ตัดที่ V_MAX)   tau_total = แรงบิดรวมที่โมเดลคำนวณ (รวมแรงเสียดทานและน้ำหนักเข็มแล้ว)
-#   ปล่อยแรง (touch = 0) = 0 V | ปัดเป็นทศนิยม 3 ตำแหน่ง (1 mV) กันเลขยกกำลังแบบ 1e-05 ในข้อความที่ส่งบอร์ด
-#   ⚠️ TAU_FULL_SCALE (แรงบิดที่ทำให้เต็มสเกล 3.3 V) เป็นค่าตั้งต้นสำหรับทดลอง ต้องปรับให้ตรงกับไดรเวอร์/มอเตอร์จริง
-#      (ต้องตรงกับ HapticModel.TAU_FULL_SCALE ใน static/haptic_model.js)
+# 🔩 ค่าคงที่แหล่งเดียว (Python เป็นต้นทาง, static/haptic_model.js ใช้ชื่อเดียวกัน, tests/haptic_vectors.json ล็อกให้ตรง)
+#   อ้างอิง reference/low-lvl: encoder_debugger.py (D, cpr, L_offset) และ needle_haptic.c:12-29 (haptic_params)
+# =============================================================================
+PULLEY_PD_MM = 19.01     # D: เส้นผ่านศูนย์กลางพิตช์พูลเลย์ (mm) | linear_mm = theta * D / 2 (1600 counts = pi*D = 59.72 mm)
+ENC_CPR = 1600           # counts ต่อรอบ (หลัง x4) ทุกแกน
+L_OFFSET_M = 0.01        # ระยะ pivot -> จุดเริ่มเข็มบนแกน z (m)
+# เกณฑ์ชั้นเนื้อเยื่อ = haptic_params ของ firmware (mm) host ใช้ตรวจ touch / ปอด / คะแนน เท่านั้น ไม่ใช้คำนวณแรงของบอร์ด
+HAPTIC_X_P = 4.0         # ผิวหนังขาด
+HAPTIC_X_TRANS = 12.0    # เข้าชั้นกล้ามเนื้อ
+HAPTIC_X_PLEURA = 25.0   # เยื่อหุ้มปอดขาด
+HAPTIC_DELTA = 1.5       # ระยะผ่อนแรง delta1 = delta2
+# ท่าตั้งศูนย์ (home_val) ของแต่ละข้อต่อ: Yaw/Pitch = องศา, Linear = mm (hard stop = -free_before = -10 mm, x = 0 คือผิวหนัง)
+DEFAULT_HOME = {"Joint_YAW": 0.0, "Joint_PITCH": 90.0, "Linear_INS": -10.0}
+JOINT_UNITS = {"Joint_YAW": "deg", "Joint_PITCH": "deg", "Linear_INS": "mm"}
+
+# =============================================================================
+# 🔌 เอาต์พุต Trig Protocol 3 (แรงดัน V): firmware คำนวณแรงเองแล้ว → host ไม่ส่ง V เป็นค่าเริ่มต้น (SEND_V = False)
+#   เปิดด้วย env HAPTIC_SEND_V=1 (หรือ model.send_v = True) | V = clamp(|F|, 0, F_FULL_SCALE_N) / F_FULL_SCALE_N * V_MAX
+#   F_FULL_SCALE_N = FORCE_MAX_N ของ firmware (12 N) | ปัด 3 ตำแหน่ง (1 mV) | ไม่ใช้ crank-slider / Jacobian แล้ว
 # =============================================================================
 V_MAX = 3.3
-TAU_FULL_SCALE = 1.0   # N·m ที่ทำให้ V = 3.3
+F_FULL_SCALE_N = 12.0
+SEND_V = os.environ.get("HAPTIC_SEND_V", "0").strip().lower() in ("1", "true", "yes", "on")
 
-# =============================================================================
-# 📏 ระยะเข็ม (travel) จากเอนโค้ดเดอร์สไลด์: z = 3·C·D / 400  (หน่วย mm)
-#   C = counts ของเอนโค้ดเดอร์สไลด์ (Slider_MOTOR) หลังหักศูนย์ (Set Zero) และคูณ sign  (C = 0 = เข็มถอยสุด)
-#   D = เส้นผ่านศูนย์กลางพิตช์ของพูลเลย์ (Pulley PD) หน่วย mm
-#   ความลึกจากผิว x = z/1000 - free_before (เมตร)
-#   PULLEY_PD_MM = 19.1 mm (ค่าจริงของพูลเลย์) ต้องตรงกับ HapticModel.PULLEY_PD_MM ใน static/haptic_model.js
-# =============================================================================
-PULLEY_PD_MM = 19.1
+
+def _check_joint(joint: str) -> None:
+    if joint not in DEFAULT_HOME:
+        raise ValueError(f"ข้อต่อ '{joint}' ไม่มี (ใช้ได้: {', '.join(DEFAULT_HOME)})")
+
+
+def theta(raw: float, offset: float = 0, cpr: float = ENC_CPR, invert: bool = False) -> float:
+    """มุม (rad) = (raw - offset) * (invert ? -1 : 1) / cpr * 2pi   (ตาม encoder_debugger.calculate_kinematics)"""
+    if not cpr > 0:
+        raise ValueError("cpr ต้องมากกว่า 0")
+    net = (raw - offset) * (-1 if invert else 1)
+    return net / cpr * 2.0 * math.pi
+
+
+def linear_mm(raw: float, offset: float = 0, cpr: float = ENC_CPR, invert: bool = False,
+              d_mm: float = PULLEY_PD_MM) -> float:
+    """ตำแหน่งเข็ม (mm) = theta * D / 2  — เป็นความลึก x_mm ตรงๆ (x = 0 ผิวหนัง, x < 0 อากาศ; ไม่มี free_before)"""
+    return theta(raw, offset, cpr, invert) * d_mm / 2.0
+
+
+def joint_value(joint: str, raw: float, offset: float = 0, cpr: float = ENC_CPR, invert: bool = False) -> float:
+    """ค่าข้อต่อ: Joint_YAW/Joint_PITCH = องศา, Linear_INS = mm"""
+    _check_joint(joint)
+    th = theta(raw, offset, cpr, invert)
+    return linear_mm(raw, offset, cpr, invert) if joint == "Linear_INS" else math.degrees(th)
+
+
+def home_counts(joint: str, home_val: float, cpr: float = ENC_CPR, d_mm: float = PULLEY_PD_MM) -> int:
+    """counts ที่ตรงกับ home_val (ตาม home_val_to_counts ของ reference): องศา -> round(h/360*cpr); Linear mm -> round((2h/D)/(2pi)*cpr)"""
+    _check_joint(joint)
+    if joint == "Linear_INS":
+        return int(round(((2.0 * home_val) / d_mm) / (2.0 * math.pi) * cpr))
+    return int(round(home_val / 360.0 * cpr))
+
+
+def offset_for_zero(raw: int, home_cnt: int, invert: bool = False) -> int:
+    """offset ที่ทำให้ net = home_cnt ตอน raw ปัจจุบัน: ปกติ raw - home_cnt (ตาม reference) | invert: net = -(raw - offset) -> raw + home_cnt"""
+    return int(raw) + int(home_cnt) if invert else int(raw) - int(home_cnt)
+
+
+def get_transform(points, yaw_rad: float, pitch_rad: float):
+    """หมุน pitch รอบ y แล้ว yaw รอบ z (ตรงกับ encoder_debugger.get_transform) คืน list ของ [x, y, z] (ไม่ transpose)"""
+    cy, sy = math.cos(yaw_rad), math.sin(yaw_rad)
+    cp, sp = math.cos(pitch_rad), math.sin(pitch_rad)
+    out = []
+    for (x, y, z) in points:
+        x1 = x * cp + z * sp
+        z1 = -x * sp + z * cp
+        out.append([x1 * cy - y * sy, x1 * sy + y * cy, z1])
+    return out
+
+
+def needle_tip(yaw_rad: float, pitch_rad: float, linear_mm_val: float):
+    """ปลายเข็ม (m) = get_transform([(0, 0, L_OFFSET + linear_mm/1000)]) (เหมือน reference: P_needle_tip = L_offset + x_disp)"""
+    return tuple(get_transform([(0.0, 0.0, L_OFFSET_M + linear_mm_val / 1000.0)], yaw_rad, pitch_rad)[0])
+
 
 @dataclass
 class AxisCalibration:
-    """การแปลงค่านับ (counts) ของเอนโค้ดเดอร์ 1 ช่อง → มุมของแกน (องศา)
-
-    deg = sign * (counts - zero_counts) * 360 / counts_per_rev
-
-    ⚠️ counts_per_rev = 4096 เป็นค่า placeholder ต้องตั้งให้ตรงกับเอนโค้ดเดอร์จริง
-       (ถ้าเป็นแบบ quadrature ให้นับหลังคูณ 4 แล้ว)
-    """
-    channel: str                     # "enc1" | "enc2" | "enc3" ตามฟิลด์ใน Trig Protocol 2
-    counts_per_rev: float = 4096.0   # จำนวน counts ต่อ 1 รอบของแกน
-    zero_counts: int = 0             # ค่า counts ที่ตำแหน่งอ้างอิง (มุม 0°)
-    sign: int = 1                    # +1 / -1 กลับทิศทางการหมุน
-
-    def to_deg(self, counts: int) -> float:
-        return self.sign * (counts - self.zero_counts) * 360.0 / self.counts_per_rev
+    """config ของแกน 1 ข้อต่อ (รูปเดียวกับ encoder_config.json): net = (raw - offset) * (-1 if invert) ; home_val = ค่าตอน Set Zero"""
+    channel: str                     # "enc1" | "enc2" | "enc3"
+    cpr: float = float(ENC_CPR)
+    offset: int = 0
+    home_val: float = 0.0
+    invert: bool = False
 
 
 # ข้อต่อใน encoder_config.json (ไฟล์ที่หน้า Settings / backend แก้) → แกนใน model.axes
-ENCODER_CONFIG_AXES = {"Joint_YAW": "yaw", "Joint_PITCH": "pitch", "Slider_MOTOR": "theta2"}
+ENCODER_CONFIG_AXES = {"Joint_YAW": "yaw", "Joint_PITCH": "pitch", "Linear_INS": "linear"}
+AXIS_JOINTS = {v: k for k, v in ENCODER_CONFIG_AXES.items()}
 
 
 class TissueResistanceModel:
@@ -74,11 +131,12 @@ class TissueResistanceModel:
         # ⚙️ 1. กำหนดพารามิเตอร์ของชั้นเนื้อเยื่อ (สามารถปรับแก้ค่าได้ง่ายตรงนี้)
         # =========================================================================
         # --- ขอบเขตความลึกของแต่ละชั้น (หน่วย: เมตร) ---
-        self.x_p = 0.003       # ระยะแทงทะลุชั้นผิวหนัง Skin Puncture Depth (3 mm)
-        self.delta1 = 0.001    # ช่วงระยะ Blend หลังผิวหนังขาด (1 mm)
-        self.x_trans = 0.012   # จุดเปลี่ยนจากชั้นไขมันเข้าสู่ชั้นกล้ามเนื้อ (12 mm)
-        self.x_pleura = 0.025  # ระยะจุดทะลุผ่านชั้นเยื่อหุ้มปอด Pleura (25 mm)
-        self.delta2 = 0.001    # ช่วงระยะ Blend หลังเยื่อหุ้มปอดขาด (1 mm)
+        # ทั้งหมดมาจาก HAPTIC_* (= haptic_params ของ firmware: 4 / 12 / 25 / 1.5 mm) แหล่งเดียว
+        self.x_p = HAPTIC_X_P / 1000.0           # ระยะแทงทะลุชั้นผิวหนัง Skin Puncture Depth
+        self.delta1 = HAPTIC_DELTA / 1000.0      # ช่วงระยะ Blend หลังผิวหนังขาด
+        self.x_trans = HAPTIC_X_TRANS / 1000.0   # จุดเปลี่ยนจากชั้นไขมันเข้าสู่ชั้นกล้ามเนื้อ
+        self.x_pleura = HAPTIC_X_PLEURA / 1000.0 # ระยะจุดทะลุผ่านชั้นเยื่อหุ้มปอด Pleura
+        self.delta2 = HAPTIC_DELTA / 1000.0      # ช่วงระยะ Blend หลังเยื่อหุ้มปอดขาด
 
         # --- ค่ายืดหยุ่นและความแข็ง (Stiffness / Elastic Modulus) ---
         self.k_skin = 1200.0   # ความแข็งชั้นผิวหนัง (N/m)
@@ -94,34 +152,29 @@ class TissueResistanceModel:
         self.gamma_h = 0.35    # สัดส่วนแรงเหลือเมื่อถอยเข็มออกจากชั้นผิวหนัง (0.0 - 1.0)
         self.gamma_hm = 0.45   # สัดส่วนแรงเหลือเมื่อถอยเข็มออกจากชั้นกล้ามเนื้อ (0.0 - 1.0)
 
-        # --- พารามิเตอร์ทางกลไก Slider-Crank ---
-        self.R1 = 0.031        # ความยาวแขนมอเตอร์ (m)
-        self.R2 = 0.028        # ความยาวก้านส่งกำลัง (m)
-        self.M1 = 0.016768     # มวลรวมก้อนสไลด์ (kg)
-        self.G = 9.81          # Gravity (m/s^2)
-
         # --- ระยะฟรีของเข็มและโซนปอด (หน่วย: เมตร) ---
         # แกนความลึก x = 0 คือ "ผิวหนังด้านบนสุดที่เข็มเริ่มแตะ"  (x < 0 = เข็มยังลอยอยู่ในอากาศ)
         #   [ฟรีก่อนเจาะ 10 mm] → [ผิวหนัง..ทะลุเยื่อหุ้มปอด 26 mm] → [ฟรีหลังทะลุ 8 mm] → [ปอด]
         self.needle_stroke = 0.050   # ระยะกดสูงสุดของเข็มจริง (50 mm)
-        self.free_before = 0.010     # ระยะฟรีก่อนเข็มแตะผิว (10 mm) แรงต้าน = 0
+        # free_before: ใช้เป็นแค่ค่าตั้งต้นของ home_val ของ Linear (= -free_before = -10 mm ที่ hard stop) ไม่อยู่ในสูตรความลึกอีก
+        self.free_before = -DEFAULT_HOME["Linear_INS"] / 1000.0
         self.free_after = 0.008      # ระยะฟรีหลังทะลุเยื่อหุ้มปอด (8 mm) เกินจากนี้ = โดนปอด
         self.cavity_friction = True  # True = ในช่วงฟรีหลังทะลุยังมีแรงเสียดทานจากผนังอก (ตามโมเดลเดิม)
-        self.pulley_pd_mm = PULLEY_PD_MM   # D: Pulley PD (mm) ใช้คำนวณระยะเข็ม z = 3CD/400 (ดู PULLEY_PD_MM)
+        self.pulley_pd_mm = PULLEY_PD_MM   # D: Pulley PD (mm) ใช้คำนวณ linear_mm = theta*D/2
 
         # --- ชั้นปอด (⚠️ ค่า placeholder ยังไม่ได้ calibrate) ---
         self.k_lung = 400.0          # ความแข็งเนื้อปอด (N/m)
         self.gamma_lung = 0.5        # สัดส่วนแรงเหลือเมื่อถอยเข็มออกจากปอด (0.0 - 1.0)
 
-        # --- เอนโค้ดเดอร์ (Trig Protocol 2: timestamp;enc1;enc2;enc3) → มุมของแต่ละแกน ---
-        # ค่าตั้งต้นตรงกับหน้า Settings / encoder_config.json: Enc_1 = Yaw (2048 PPR), Enc_2 = Pitch (800 PPR),
-        # Enc_3 = Slider = theta2 (4096 PPR), ศูนย์ = 0
-        # ถ้าแก้ค่าในหน้า Settings (PPR, Set Zero, สลับเอนโค้ดเดอร์) ให้เรียก apply_encoder_config_from_api() ซิงก์ให้ตรงกัน
+        # --- เอนโค้ดเดอร์ (DATA;ts;enc1;enc2;enc3;...) ตรงกับ reference: Enc_1 = Linear_INS, Enc_2 = Joint_YAW, Enc_3 = Joint_PITCH, cpr 1600 ---
+        # แก้ในหน้า Settings (Set Zero / home_val / invert / สลับเอนโค้ดเดอร์) แล้วเรียก apply_encoder_config_from_api() ซิงก์ให้ตรงกัน
         self.axes: Dict[str, AxisCalibration] = {
-            "pitch": AxisCalibration("enc2", counts_per_rev=800.0),
-            "yaw": AxisCalibration("enc1", counts_per_rev=2048.0),
-            "theta2": AxisCalibration("enc3", counts_per_rev=4096.0),
+            "yaw": AxisCalibration("enc2", home_val=DEFAULT_HOME["Joint_YAW"]),
+            "pitch": AxisCalibration("enc3", home_val=DEFAULT_HOME["Joint_PITCH"]),
+            "linear": AxisCalibration("enc1", home_val=DEFAULT_HOME["Linear_INS"]),
         }
+        self.last_step: Optional[Dict[str, float]] = None   # ผลของ step() ล่าสุด (ไว้ให้เทสต์/ดีบัก)
+        self.send_v = SEND_V   # True = process_encoder คืนคำสั่ง V (Trig3) | False (ค่าเริ่มต้น) = คืน None
         # Touch ไม่ได้มาจากเอนโค้ดเดอร์อีกแล้ว: 1 = สัมผัส/ต้านแรง (ค่าเดิมตอนใช้งาน), 0 = ไม่สัมผัส/ปลดล็อก
         # ถ้ามีเซนเซอร์แยก ให้ส่งค่าผ่านพารามิเตอร์ touch ของ process_encoder() หรือเซ็ต model.touch
         self.touch = 1
@@ -150,7 +203,7 @@ class TissueResistanceModel:
     # =========================================================================
     @property
     def x_lung(self):
-        """ความลึกที่เริ่มสัมผัสปอด = ทะลุเยื่อหุ้มปอดครบ (x_pleura + delta2 = 26 mm) + ระยะฟรี 8 mm = 34 mm"""
+        """ความลึกที่เริ่มสัมผัสปอด = ทะลุเยื่อหุ้มปอดครบ (x_pleura + delta2 = 26.5 mm) + ระยะฟรี 8 mm = 34.5 mm"""
         return self.x_pleura + self.delta2 + self.free_after
 
     def _validate_layout(self, x_p: float):
@@ -159,6 +212,7 @@ class TissueResistanceModel:
             raise ValueError("x_p + delta1 ต้องน้อยกว่า x_trans")
         if self.x_trans >= self.x_pleura:
             raise ValueError("x_trans ต้องน้อยกว่า x_pleura")
+        # ช่วงเข็มวัดจาก hard stop (x = -free_before) ยาว needle_stroke: ต้องไปถึง x_lung ได้
         if self.free_before + self.x_lung >= self.needle_stroke:
             raise ValueError("ระยะฟรี + ชั้นเนื้อเยื่อ เกินระยะกดสูงสุดของเข็ม")
 
@@ -200,10 +254,9 @@ class TissueResistanceModel:
         profile = AGE_SKIN_PROFILES[age_code]
 
         # กันตั้งค่าที่ทำให้ชั้นเนื้อเยื่อซ้อนกัน (ตรวจก่อนเขียนค่า จะได้ไม่ค้างสถานะครึ่งๆ กลางๆ)
-        self._validate_layout(profile["x_p"])
+        self._validate_layout(self.x_p)
 
         self.k_skin = profile["k_skin"]
-        self.x_p = profile["x_p"]
         self.age_code = age_code
 
     def apply_settings(self, settings: Dict[str, int]):
@@ -240,12 +293,11 @@ class TissueResistanceModel:
 
     # =========================================================================
     # 🎛️ 1.3 ใช้ config เอนโค้ดเดอร์ชุดเดียวกับหน้า Settings (encoder_config.json)
-    #   Joint_YAW→yaw, Joint_PITCH→pitch, Slider_MOTOR→theta2 | encoder_id→channel, ppr→counts_per_rev, offset→zero_counts
-    #   ค่าตั้งต้นใน self.axes ตรงกับ config ปัจจุบันอยู่แล้ว แต่ไม่ได้ซิงก์อัตโนมัติ: เรียกเมธอดเหล่านี้เมื่อแก้ในหน้า Settings (เช่น Set Zero ใหม่)
-    #   sign ไม่มีใน config จึงคงค่าเดิมของแต่ละแกน
+    #   Joint_YAW→yaw, Joint_PITCH→pitch, Linear_INS→linear | ต่อข้อต่อ: {encoder_id, cpr, offset, home_val, invert}
+    #   คีย์ระดับบนสุดอื่น (needs_rezero, legacy ฯลฯ) ถูกข้าม | home_val ขาด = DEFAULT_HOME | invert ขาด = False
     # =========================================================================
     def apply_encoder_config(self, config: Dict[str, Dict[str, Any]]):
-        """ตั้ง channel / counts_per_rev / zero_counts ของ model.axes จาก dict รูปแบบ encoder_config.json
+        """ตั้ง channel / cpr / offset / home_val / invert ของ model.axes จาก dict รูปแบบ encoder_config.json
 
         ตรวจครบทุกข้อต่อก่อนค่อยเปลี่ยน (ผิดข้อเดียว = ไม่แตะโมเดลเลย) แล้วเริ่มรอบการแทงใหม่ เพราะศูนย์เปลี่ยนแล้ว
         """
@@ -257,16 +309,19 @@ class TissueResistanceModel:
             channel = str(item.get("encoder_id", "")).lower().replace("_", "")  # "Enc_1" → "enc1"
             if channel not in ("enc1", "enc2", "enc3"):
                 raise ValueError(f"'{joint}' ใช้ encoder_id '{item.get('encoder_id')}' ซึ่งไม่มี (ใช้ได้: Enc_1, Enc_2, Enc_3)")
-            ppr = item.get("ppr")
-            if isinstance(ppr, bool) or not isinstance(ppr, (int, float)) or ppr <= 0:
-                raise ValueError(f"PPR ของ '{joint}' ต้องมากกว่า 0")
-            updates[axis] = (channel, float(ppr), int(item.get("offset", 0)))
+            cpr = item.get("cpr")
+            if isinstance(cpr, bool) or not isinstance(cpr, (int, float)) or cpr <= 0:
+                raise ValueError(f"CPR ของ '{joint}' ต้องมากกว่า 0")
+            home = item.get("home_val", DEFAULT_HOME[joint])
+            if isinstance(home, bool) or not isinstance(home, (int, float)):
+                raise ValueError(f"home_val ของ '{joint}' ต้องเป็นตัวเลข")
+            updates[axis] = (channel, float(cpr), int(item.get("offset", 0)), float(home), bool(item.get("invert", False)))
         channels = [u[0] for u in updates.values()]
         if len(set(channels)) != len(channels):
             raise ValueError("encoder config เลือกเอนโค้ดเดอร์ซ้ำกันหลายข้อต่อ")
-        for axis, (channel, ppr, offset) in updates.items():
+        for axis, (channel, cpr, offset, home, invert) in updates.items():
             cal = self.axes[axis]
-            cal.channel, cal.counts_per_rev, cal.zero_counts = channel, ppr, offset
+            cal.channel, cal.cpr, cal.offset, cal.home_val, cal.invert = channel, cpr, offset, home, invert
         self._applied_encoder_config = copy.deepcopy(config)
         self.reset_state()
 
@@ -413,61 +468,37 @@ class TissueResistanceModel:
     # =========================================================================
     # 🔄 4. คำนวณ Kinematics & ลูปหลัก
     # =========================================================================
+    def raw_for_axis(self, axis: str, enc1: int, enc2: int, enc3: int) -> int:
+        counts = {"enc1": enc1, "enc2": enc2, "enc3": enc3}
+        channel = self.axes[axis].channel
+        if channel not in counts:
+            raise KeyError(f"แกน '{axis}' ชี้ไปที่ช่อง '{channel}' ซึ่งไม่มี (ใช้ได้: enc1, enc2, enc3)")
+        return counts[channel]
+
+    def joint_values(self, enc1: int, enc2: int, enc3: int) -> Dict[str, float]:
+        """{"yaw_deg", "pitch_deg", "linear_mm"} จาก raw counts ตาม self.axes (ไม่ wrap)"""
+        out = {}
+        for axis, key in (("yaw", "yaw_deg"), ("pitch", "pitch_deg")):
+            cal = self.axes[axis]
+            out[key] = joint_value(AXIS_JOINTS[axis], self.raw_for_axis(axis, enc1, enc2, enc3), cal.offset, cal.cpr, cal.invert)
+        cal = self.axes["linear"]
+        out["linear_mm"] = linear_mm(self.raw_for_axis("linear", enc1, enc2, enc3), cal.offset, cal.cpr, cal.invert,
+                                     self.pulley_pd_mm)
+        return out
+
+    def depth_from_linear_mm(self, mm: float) -> float:
+        """ความลึก x (เมตร) = linear_mm / 1000 ตรงๆ (x = 0 ผิวหนัง, x < 0 = ลอยในอากาศ; home_val = -10 mm ที่ hard stop)"""
+        return mm / 1000.0
+
     def pose(self, enc1: int, enc2: int, enc3: int) -> Dict[str, float]:
         """ท่าของเข็มจากเอนโค้ดเดอร์ (ไม่มี side effect: ไม่แตะสถานะความเร็ว/ปอด/API) สำหรับหน้า Simulation
 
         คืนมุม pitch/yaw (องศา, -180..180), ความลึก depth_mm จากผิว (ลบ = ยังไม่แตะ) และระยะที่ทะลุเยื่อหุ้มปอด/เริ่มโดนปอด (mm)
         """
-        pitch, yaw, _theta2 = self.encoders_to_angles(enc1, enc2, enc3)
+        j = self.joint_values(enc1, enc2, enc3)
         wrap = lambda a: (a + 180.0) % 360.0 - 180.0
-        x = self.depth_from_counts(self.slider_counts(enc1, enc2, enc3))
-        return {"pitch_deg": wrap(pitch), "yaw_deg": wrap(yaw), "depth_mm": x * 1000.0,
+        return {"pitch_deg": wrap(j["pitch_deg"]), "yaw_deg": wrap(j["yaw_deg"]), "depth_mm": j["linear_mm"],
                 "pleura_mm": (self.x_pleura + self.delta2) * 1000.0, "lung_mm": self.x_lung * 1000.0}
-
-    def calculate_kinematics(self, theta2_deg):
-        theta2_rad = math.radians(theta2_deg)
-        sin_t2 = math.sin(theta2_rad)
-        cos_t2 = math.cos(theta2_rad)
-        
-        sqrt_term = math.sqrt(max(0.0, self.R2**2 - (self.R1 * sin_t2)**2))
-        s = self.R1 * cos_t2 + sqrt_term  # ระยะการกระจัด S (เมตร)
-        
-        if sqrt_term != 0:
-            j_theta2 = -self.R1 * sin_t2 - ((self.R1**2 * sin_t2 * cos_t2) / sqrt_term) # Jacobian
-        else:
-            j_theta2 = 0.0
-            
-        return s, j_theta2
-
-    def slider_counts(self, enc1: int, enc2: int, enc3: int) -> float:
-        """C = counts ของเอนโค้ดเดอร์สไลด์ (ช่องตาม axes["theta2"]) หลังหักศูนย์และคูณ sign: C = sign * (raw - zero_counts)"""
-        counts = {"enc1": enc1, "enc2": enc2, "enc3": enc3}
-        axis = self.axes["theta2"]
-        if axis.channel not in counts:
-            raise KeyError(f"แกน 'theta2' ชี้ไปที่ช่อง '{axis.channel}' ซึ่งไม่มี (ใช้ได้: enc1, enc2, enc3)")
-        return axis.sign * (counts[axis.channel] - axis.zero_counts)
-
-    def needle_travel_mm(self, c: float) -> float:
-        """ระยะที่เข็มเคลื่อนจากตำแหน่งถอยสุด z (mm) = 3·C·D / 400  (C = counts สไลด์, D = Pulley PD mm)"""
-        return 3.0 * c * self.pulley_pd_mm / 400.0
-
-    def depth_from_counts(self, c: float) -> float:
-        """counts สไลด์ C → ความลึก x ของเข็มวัดจากผิวหนัง (เมตร)
-
-        x = z/1000 - free_before   (x = 0 เมื่อเข็มแตะผิวหนังพอดี, x < 0 = ยังลอยอยู่ในระยะฟรี)
-        """
-        return self.needle_travel_mm(c) / 1000.0 - self.free_before
-
-    def encoders_to_angles(self, enc1: int, enc2: int, enc3: int) -> Tuple[float, float, float]:
-        """แปลง counts ของ enc1..enc3 → (pitch, yaw, theta2) เป็นองศา ตามค่า self.axes"""
-        counts = {"enc1": enc1, "enc2": enc2, "enc3": enc3}
-        angles = []
-        for axis in ("pitch", "yaw", "theta2"):
-            channel = self.axes[axis].channel
-            if channel not in counts:
-                raise KeyError(f"แกน '{axis}' ชี้ไปที่ช่อง '{channel}' ซึ่งไม่มี (ใช้ได้: enc1, enc2, enc3)")
-            angles.append(self.axes[axis].to_deg(counts[channel]))
-        return tuple(angles)
 
     def _velocity(self, x: float, timestamp_ms: int) -> float:
         """ความเร็วเข็ม (m/s) จากผลต่างความลึกและผลต่าง timestamp ของเอนโค้ดเดอร์"""
@@ -492,54 +523,49 @@ class TissueResistanceModel:
         return self.process_encoder(t["timestamp"], t["enc1"], t["enc2"], t["enc3"])
 
     @staticmethod
-    def voltage_from_tau(tau_total: float) -> float:
-        """แรงบิดรวม (N·m) → แรงดันเอาต์พุต 0 – V_MAX (V) ปัดทศนิยม 3 ตำแหน่ง (ทำแบบเดียวกันใน haptic_model.js ทุกขั้น)"""
-        v = min(V_MAX, abs(tau_total) / TAU_FULL_SCALE * V_MAX)
+    def voltage_from_force(force_n: float) -> float:
+        """แรง (N) → แรงดัน 0 – V_MAX (V) แบบเดียวกับ firmware (0–12 N → 0–3.3 V) ปัดทศนิยม 3 ตำแหน่ง (ทำเหมือนกันใน haptic_model.js)"""
+        v = min(V_MAX, abs(force_n) / F_FULL_SCALE_N * V_MAX)
         return math.floor(v * 1000.0 + 0.5) / 1000.0
 
-    def process_encoder(self, timestamp_ms: int, enc1: int, enc2: int, enc3: int, touch: Optional[int] = None):
-        """ประมวลผลตัวอย่างเอนโค้ดเดอร์ 1 ชุด (รูปแบบเดียวกับที่ EncoderStreamReader.read_data() คืนมา)
-
-        ใช้ได้ตรงๆ:  cmd = model.process_encoder(*reader.read_data())
-        """
-        self._apply_pending_encoder_config()  # ใช้ config ใหม่ (ถ้ามี) ก่อนแปลง counts → มุมของตัวอย่างนี้
+    def step(self, timestamp_ms: int, enc1: int, enc2: int, enc3: int, touch: Optional[int] = None) -> Dict[str, float]:
+        """ประมวลผลตัวอย่าง 1 ชุด คืน dict {volt, x, v, f_total} (x = ความลึก เมตร) — คำนวณ touch/ปอด/x_max เสมอ ไม่ว่า send_v จะเปิดหรือไม่"""
+        self._apply_pending_encoder_config()  # ใช้ config ใหม่ (ถ้ามี) ก่อนแปลง counts → ตำแหน่งของตัวอย่างนี้
 
         if touch is None:
             touch = self.touch
 
-        # 2. แปลง counts → มุม แล้วคำนวณ Kinematics และ Update ความลึกสูงสุด (x_max)
-        _pitch, yaw_deg, theta2_deg = self.encoders_to_angles(enc1, enc2, enc3)
-
-        # ระยะเข็มมาจากสูตรพูลเลย์ z = 3CD/400 (ไม่ใช้ slider-crank แล้ว); Jacobian j_theta2 ยังมาจาก calculate_kinematics เดิม
-        _s, j_theta2 = self.calculate_kinematics(theta2_deg)
-        x = self.depth_from_counts(self.slider_counts(enc1, enc2, enc3))
+        x = self.depth_from_linear_mm(self.joint_values(enc1, enc2, enc3)["linear_mm"])
         v = self._velocity(x, timestamp_ms)
         self.x_max = max(self.x_max, x)
 
         # เกินระยะฟรีหลังทะลุเยื่อหุ้มปอด = โดนปอด → แจ้ง API (1 = โดนปอด, 0 = ไม่โดน)
         self._set_lung_state(x > self.x_lung)
 
-        # 3. คำนวณแรงต้านรวม F_total และ แรงบิดรวม tau_total
         f_total = self.calculate_f_total(x, v, self.x_max)
-        yaw_rad = math.radians(yaw_deg)
+        volt = 0.0 if touch == 0 else self.voltage_from_force(f_total)   # touch = 0 (ไม่สัมผัส) = ปล่อยแรง = 0 V
+        self.last_step = {"volt": volt, "x": x, "v": v, "f_total": f_total}
+        return self.last_step
 
-        tau_total = (f_total + self.M1 * self.G * math.sin(yaw_rad)) * j_theta2
+    def process_encoder(self, timestamp_ms: int, enc1: int, enc2: int, enc3: int, touch: Optional[int] = None):
+        """ประมวลผลตัวอย่างเอนโค้ดเดอร์ 1 ชุด  cmd = model.process_encoder(*sample)
 
-        # 4. แปลงแรงบิดเป็นแรงดัน V (0 – 3.3 V) | touch = 0 (ไม่สัมผัส) = ปล่อยแรง = 0 V
-        volt = 0.0 if touch == 0 else self.voltage_from_tau(tau_total)
+        คำนวณสถานะ (touch / ปอด / x_max) เสมอ | คืนข้อความ Trig Protocol 3 ("V") เฉพาะเมื่อ send_v เปิด (HAPTIC_SEND_V=1) ไม่งั้นคืน None
+        """
+        r = self.step(timestamp_ms, enc1, enc2, enc3, touch)
+        if not self.send_v:
+            return None
+        return self.client.build_message("trig_protocol_3", {"V": r["volt"]})
 
-        # 5. สร้างข้อความ Command ผ่าน SDK ส่งกลับฮาร์ดแวร์ (Trig Protocol 3: "V")
-        return self.client.build_message("trig_protocol_3", {"V": volt})
 
 # --- ทดสอบจำลองการทำงาน ---
 if __name__ == "__main__":
     model = TissueResistanceModel()
 
     # ตัวอย่างทดสอบ: ข้อความจากเอนโค้ดเดอร์ "timestamp(ms);enc1;enc2;enc3"
-    # enc3 = 398 counts (ที่ 4096 counts/รอบ ≈ 35° → เข็มลึกกว่าผิว ~2 mm) เป็นเพียงค่าตัวอย่าง
-    # ค่าจริงต้องตั้ง counts_per_rev / zero_counts ใน model.axes ให้ตรงกับฮาร์ดแวร์ก่อน
-    test_input = "1000;0;0;398"
-    output_cmd = model.process_telemetry(test_input)
+    # enc1 = Linear (cpr 1600, offset 0 → 100 counts = 3.73 mm) ค่าจริงต้องตั้ง offset/home_val ใน model.axes (Set Zero) ก่อน
+    test_input = "1000;100;0;0"
+    output_cmd = model.process_telemetry(test_input)   # None เมื่อ send_v ปิด (ค่าเริ่มต้น)
 
     print(f"📥 Input (timestamp;enc1;enc2;enc3): {test_input}")
     print(f"📤 Output Command (V, 0-3.3 V): {output_cmd}")

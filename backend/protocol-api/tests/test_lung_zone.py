@@ -1,4 +1,4 @@
-"""ทดสอบระยะฟรีของเข็ม (ก่อนเจาะ 10 mm / หลังทะลุเยื่อหุ้มปอด 8 mm), ชั้นปอด และ Trig Protocol 4 (lung_hit)"""
+"""ทดสอบระยะฟรีของเข็ม (ฮาร์ดสต็อป -10 mm ถึงผิว / หลังทะลุเยื่อหุ้มปอด 8 mm), ชั้นปอด (เริ่ม 34.5 mm) และ Trig Protocol 4 (lung_hit)"""
 import os
 import tempfile
 import unittest
@@ -7,26 +7,38 @@ from unittest import mock
 import requests
 
 from tests.helpers import load_schemas, offline_client
-from tests.telemetry_utils import expected_voltage, high_resolution, make_line, slider_counts_for_depth
 from tissue_model import TissueResistanceModel
 
 MM = 0.001
 
 
 def make_model():
+    """โมเดลความละเอียดสูง (cpr 3.6M) ตัดผล quantization ออกจากเทสต์ฟิสิกส์; ค่า offset = 0 → depth = linear_mm ตรงๆ"""
     model = TissueResistanceModel()
     model.client = offline_client()
-    return high_resolution(model)
+    for axis in model.axes.values():
+        axis.cpr = 3_600_000.0
+    return model
+
+
+def enc_for_depth(model, x):
+    """enc1 (ช่อง Linear_INS) ที่ทำให้เข็มลึก x เมตร (ปัดขึ้นกัน floating-point ให้ไม่ตื้นกว่า x)"""
+    cal = model.axes["linear"]
+    counts_per_mm = cal.cpr / (3.141592653589793 * model.pulley_pd_mm)
+    c = round(x * 1000.0 * counts_per_mm)
+    while model.depth_from_linear_mm(model.joint_values(c, 0, 0)["linear_mm"]) < x:
+        c += 1
+    return c
 
 
 class LayoutTests(unittest.TestCase):
     def test_default_distances(self):
         m = make_model()
-        self.assertAlmostEqual(m.free_before, 10 * MM)
+        self.assertAlmostEqual(m.free_before, 10 * MM)           # = -DEFAULT_HOME["Linear_INS"] เท่านั้น (ไม่อยู่ในสูตรความลึก)
         self.assertAlmostEqual(m.free_after, 8 * MM)
-        self.assertAlmostEqual(m.x_pleura + m.delta2, 26 * MM)  # ผิว → ทะลุเยื่อหุ้มปอด = 26 mm
-        self.assertAlmostEqual(m.x_lung, 34 * MM)               # เริ่มโดนปอด
-        self.assertLess(m.free_before + m.x_lung, m.needle_stroke)  # 44 mm < 50 mm
+        self.assertAlmostEqual(m.x_pleura + m.delta2, 26.5 * MM)  # ผิว → ทะลุเยื่อหุ้มปอด = 25 + 1.5 mm (haptic_params)
+        self.assertAlmostEqual(m.x_lung, 34.5 * MM)             # เริ่มโดนปอด
+        self.assertLess(m.free_before + m.x_lung, m.needle_stroke)  # 44.5 mm < 50 mm
 
     def test_layout_exceeding_stroke_rejected(self):
         m = make_model()
@@ -34,13 +46,28 @@ class LayoutTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             m.apply_age(1)
 
+    def test_zone_thresholds_are_firmware_haptic_params(self):
+        m = make_model()
+        for code in (0, 1, 2):
+            m.apply_age(code)   # โปรไฟล์อายุไม่เปลี่ยนเกณฑ์ตำแหน่งอีก
+            self.assertEqual((m.x_p, m.x_trans, m.x_pleura, m.delta1, m.delta2),
+                             (0.004, 0.012, 0.025, 0.0015, 0.0015))
+
+    def test_layout_validation_uses_hard_stop_span(self):
+        m = make_model()
+        m.free_after = 0.0095   # 10 + 25 + 1.5 + 9.5 = 46 < 50 ยังผ่าน
+        m.apply_age(1)
+        m.free_after = 0.014    # 10 + 26.5 + 14 = 50.5 → ไม่ผ่าน
+        with self.assertRaises(ValueError):
+            m.apply_age(1)
+
     def test_depth_mapping(self):
         m = make_model()
-        self.assertAlmostEqual(m.depth_from_counts(0), -10 * MM)
-        for x in (-5 * MM, 0.0, 2 * MM, 26 * MM, 34 * MM):
+        self.assertAlmostEqual(m.depth_from_linear_mm(-10.0), -10 * MM)   # x = linear_mm ตรงๆ ไม่มี free_before
+        for x in (-5 * MM, 0.0, 2 * MM, 26 * MM, 34.5 * MM):
             with self.subTest(x=x):
-                c = slider_counts_for_depth(m, x)
-                self.assertAlmostEqual(m.depth_from_counts(c), x, places=6)
+                c = enc_for_depth(m, x)
+                self.assertAlmostEqual(m.pose(c, 0, 0)["depth_mm"], x / MM, places=3)
 
 
 class FreeZoneForceTests(unittest.TestCase):
@@ -61,35 +88,35 @@ class FreeZoneForceTests(unittest.TestCase):
         m.cavity_friction = False
         self.assertEqual(m.calculate_f_total(30 * MM, 0.1, 30 * MM), 0.0)
 
-    def test_lung_force_starts_beyond_34mm(self):
+    def test_lung_force_starts_beyond_34_5mm(self):
         m = make_model()
-        at_boundary = m.calculate_f_total(34 * MM, 0.0, 34 * MM)
+        at_boundary = m.calculate_f_total(m.x_lung, 0.0, m.x_lung)
         self.assertEqual(at_boundary, 0.0)  # ยังไม่เกิน → ไม่มีแรงปอด (v=0 → ไม่มีเสียดทาน)
-        inside = m.calculate_f_total(36 * MM, 0.0, 36 * MM)
+        inside = m.calculate_f_total(36.5 * MM, 0.0, 36.5 * MM)
         self.assertAlmostEqual(inside, m.k_lung * 2 * MM)
 
     def test_lung_retract_uses_hysteresis(self):
         m = make_model()
         spring = m.k_lung * 2 * MM
         v = -0.05
-        pull = m.calculate_f_total(36 * MM, v, 36 * MM)
+        pull = m.calculate_f_total(36.5 * MM, v, 36.5 * MM)
         # ถอยเข็ม: แรงสปริงเหลือ gamma_lung เท่า + แรงเสียดทานขาออก
-        self.assertAlmostEqual(pull, m.gamma_lung * spring + m.f_fric_out(36 * MM, v))
+        self.assertAlmostEqual(pull, m.gamma_lung * spring + m.f_fric_out(36.5 * MM, v))
 
 
 class LungFlagTests(unittest.TestCase):
     def run_depths(self, model, depths):
         for x in depths:
             model._test_ts = getattr(model, "_test_ts", 0) + 10  # timestamp เดินหน้าทีละ 10 ms
-            model.process_telemetry(make_line(model, slider_counts_for_depth(model, x), model._test_ts))
+            model.process_encoder(model._test_ts, enc_for_depth(model, x), 0, 0)
 
-    def test_threshold_between_33_and_35mm(self):
+    def test_threshold_between_34_and_35mm(self):
         m = make_model()
         with mock.patch.object(m, "_notify_lung") as notify:
-            self.run_depths(m, [-5 * MM, 10 * MM, 25 * MM, 33.9 * MM])
+            self.run_depths(m, [-5 * MM, 10 * MM, 25 * MM, 34.4 * MM])
             notify.assert_not_called()
             self.assertFalse(m.lung_hit)
-            self.run_depths(m, [34.1 * MM])
+            self.run_depths(m, [34.6 * MM])
             notify.assert_called_once_with(True)
             self.assertTrue(m.lung_hit)
 
@@ -111,11 +138,12 @@ class LungFlagTests(unittest.TestCase):
 
     def test_first_sample_has_zero_velocity(self):
         m = make_model()
-        line = make_line(m, slider_counts_for_depth(m, 2 * MM), 1000)
-        first = m.process_telemetry(line)
+        self.assertIsNone(m.process_encoder(1000, enc_for_depth(m, 2 * MM), 0, 0))   # send_v ปิด: ไม่มีคำสั่ง แต่ยังคำนวณ
         # ตัวอย่างแรก v = 0 → มีแต่แรงสปริงผิวหนัง (ไม่มีแรงเสียดทานพุ่งผิดปกติ)
-        enc = tuple(int(p) for p in line.split(";")[1:])
-        self.assertAlmostEqual(float(first), expected_voltage(m, enc, 0.0, 0.0), delta=0.0006)
+        r = m.last_step
+        self.assertEqual(r["v"], 0.0)
+        self.assertAlmostEqual(r["f_total"], m.k_skin * r["x"])
+        self.assertAlmostEqual(r["volt"], m.k_skin * 2 * MM / 12.0 * 3.3, delta=0.0006)
 
     def test_post_sends_protocol4_value(self):
         m = make_model()
