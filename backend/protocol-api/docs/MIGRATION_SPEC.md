@@ -14,14 +14,14 @@ Firmware ชุดใหม่ (STM32, USART2 2 Mbps) คำนวณแรง�
 - ping 50 Hz; RTT = (now_us − sent_us)/1000
 
 ## 3. สูตร (ยึด `encoder_debugger.py`)
-- net = raw − offset; θ = net/cpr·2π; cpr = 1600 ทุกแกน (หลัง x4)
-- Linear: x_mm = θ·D/2, D = 19.01 mm (= π·D/cpr = 0.037326 mm/count; 1600 counts = 59.72 mm)
+- net = raw − offset; θ = net/cpr·2π; cpr yaw/pitch = 1600 (หลัง x4), Linear = 2400 (ดู §13)
+- Linear: x_mm = θ·D/2, D = 19.01 mm (= π·D/cpr_linear = 0.024884 mm/count; Linear 2400 counts = 59.72 mm)
 - Set Zero: offset = raw − home_counts; Yaw/Pitch home_counts = round(home_deg/360·cpr); Linear θ=2·home_mm/D → counts = round(θ/2π·cpr)
 - Transform: pitch รอบ y แล้ว yaw รอบ z — `x1=x·cp+z·sp, z1=−x·sp+z·cp`; `x2=x1·cy−y1·sy, y2=x1·sy+y1·cy`; pivot (0,0,L_offset=0.01 m), ปลายเข็ม (0,0,L_offset+x) → R = Rz(yaw)·Ry(pitch) รอบจุดกำเนิด
 - Pitch วัดจากแกนดิ่ง z (เข็มขนานพื้น = 90°), ตัวอย่าง config: Pitch home_val=90, offset 499
 - Mapping (ค่าเริ่มต้นปัจจุบัน — สลับจาก reference ตาม §12): Enc_1=Linear_INS (TIM2 32-bit), Enc_3=Joint_YAW, Enc_2=Joint_PITCH (reference เดิม: Enc_2=Joint_YAW (TIM3), Enc_3=Joint_PITCH (TIM4))
 - ความลึกจากผิวหนัง x = needle_mm/1000 − free_before (คงเดิม ตรวจกับสูตรใหม่)
-- ค่าคงที่แหล่งเดียว: D=19.01, CPR=1600, L_OFFSET=0.01 (Python เป็นต้นทาง; JS สร้างค่าตรงกัน + เทสต์ล็อก)
+- ค่าคงที่แหล่งเดียว: D=19.01, ENC_CPR=1600 (yaw/pitch), LINEAR_CPR=2400, L_OFFSET=0.01 (Python เป็นต้นทาง; JS สร้างค่าตรงกัน + เทสต์ล็อก)
 
 ## 4. สคีมา config ใหม่ + migration
 ```
@@ -79,7 +79,7 @@ Definition of Done / verification:
 - grep ไม่เหลือ 230400/115200 ในโค้ด; เทสต์ล็อก baud = 2000000 ทุกจุด (reader, service default, bridge, API default)
 - parser Python + JS: DATA 10 ฟิลด์, PONG, บรรทัดขาด/ขยะ; ฟิลด์ ts/enc1-3 อ่านได้เหมือนเดิม
 - ไม่มีการเขียน V กลับบอร์ดเมื่อ flag ปิด (เทสต์ bridge + JS)
-- เวกเตอร์: `gen_haptic_vectors.py` → `node --test` เทียบ JS=Python; ค่าอ้างอิงมือ 1600 counts = π·19.01 = 59.72 mm, 400 counts = 90°
+- เวกเตอร์: `gen_haptic_vectors.py` → `node --test` เทียบ JS=Python; ค่าอ้างอิงมือ Linear 2400 counts = π·19.01 = 59.72 mm (1731 counts = 43.08 mm), yaw/pitch 400 counts = 90°
 - Set Zero round-trip: ตั้ง home_val แล้วค่าที่คืน/แสดง = home_val (deg และ mm); config เก่าโหลดได้ + needs_rezero
 - รัน `venv\Scripts\python.exe -m pytest tests` และ `node --test` (ใน backend/protocol-api) ผ่านทั้งหมด + qa-reviewer รัน end-to-end กับ fake board
 - รายงานทุก phase: ทำอะไร / ไฟล์ / ผลเทส / สิ่งที่ต้องตรวจกับฮาร์ดแวร์จริง (ทิศ yaw/pitch, home_val ที่ศูนย์จริง)
@@ -90,7 +90,7 @@ Definition of Done / verification:
 ### A) Linear zero ที่ hard stop, ตัด free_before
 - firmware: x=0 คือผิวหนัง, x<0 คืออากาศ (`needle_haptic.c:149,168`) ไม่มี free_before
 - Set Zero ของ Linear ทำที่ **จุดถอยสุด (hard stop)** ด้วย `home_val = -free_before = -10 mm` → default `Linear_INS.home_val = -10.0` (ไม่ใช่ 0.0 ใน §4)
-  - home_counts = round(2·(-10)/19.01 /2π · 1600) = round(-10/0.037326) = **-268** (ค่าอ้างอิงมือสำหรับเทสต์; ปัดตามสูตร round)
+  - home_counts = round(2·(-10)/19.01 /2π · 2400) = round(-10/0.024884) = **-402** (401.9) (ค่าอ้างอิงมือสำหรับเทสต์; ปัดตามสูตร round)
 - ความลึก `x_mm = (raw - offset)·π·D/cpr + ...` = สูตร θ·D/2 ตรงๆ **ตัด `- free_before` ออก** จาก `depth_from_counts` (Python), JS `depthFromCounts`, และหน้า Simulation/`mechPoints`; `home_val` เป็นแหล่งเดียวของ offset ผิวหนัง
   - ระยะเข็มสำหรับวาด 3D: ปลายเข็ม = L_offset + (x_mm - home_val)/1000?  → **ต้องตรวจตอนทำ**: reference `encoder_debugger` วาดปลาย = L_offset + x_disp (x จาก home_val) ให้ใช้สูตรเดียวกับ reference แล้วระบุผลในรายงาน
   - `free_before` ใน TissueParams: คงเป็นเพียงค่า default ของ `home_val` ของ Linear (อ้างจุดเดียว) ไม่ใช้ในสูตรความลึกอีก; `free_after`/`needle_stroke` ตรวจให้สอดคล้อง
@@ -133,3 +133,12 @@ Definition of Done / verification:
 - ใช้ทั้ง tissue_model.py, static/haptic_model.js, encoder_service.py DEFAULT_CONFIG, encoder_config.json; เทสต์ล็อกไว้ (tests/test_encoder_config_link.py DefaultMappingLockTests, tests/haptic_model.test.js)
 - ยืนยันทิศ yaw แล้ว (ผู้ใช้): หมุนฐาน **ตามเข็มนาฬิกา** (มองจากด้านบน) ได้ Enc_3 ลดลง 147 counts (-33.1°) ซึ่งตรงกับ reference (yaw บวก = ทวนเข็ม) → Joint_YAW **ไม่ต้อง Invert** (ข้อสันนิษฐาน: มองจากด้านบน). pitch (Enc_2) ยังไม่ได้ทดสอบแยกแกน
 - Linear stroke measured by user ~44 mm; needle_stroke=44, free_after=7 so lung zone is reachable (x_lung = 33.5 mm, max depth 34 mm); counts/mm calibration pending real-board measurement
+
+## 13. Linear calibration: cpr 2400 (600 PPR x4)
+
+- Linear encoder is E38-S6-600: 600 PPR x4 = **cpr 2400**, pulley D = 19.01 mm, belt 2GT -> pi*19.01/2400 = **0.024884 mm/count** (reference uses 1600 = 0.037326; Linear intentionally differs).
+- Measured on the real device: hard stop ~-355 counts (-8.8 mm), full push ~+1370 counts (34.1 mm); stroke ~1731 counts = 43.1 mm vs vernier 44 mm.
+- Linear home_val stays -10 mm: home_counts = round(2*(-10)/19.01/(2*pi)*2400) = **-402** (10/0.024884 = 401.9).
+- Constants: `LINEAR_CPR = 2400` (tissue_model.py, JS mirror in static/haptic_model.js, encoder_service.py DEFAULT_CONFIG, encoder_config.json). `ENC_CPR = 1600` is kept for yaw/pitch.
+- yaw/pitch cpr 1600 is **unverified** on hardware (do not change without measuring). Lock tests: test_tissue_model / test_encoder_service / haptic_model.test.js.
+- Saved configs that already hold an explicit Linear cpr 1600 keep it until edited in Settings (re-Set Zero needed); legacy/old-format configs normalize to 2400.

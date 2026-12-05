@@ -9,7 +9,7 @@ Status: draft proposal only. The reference firmware (`reference/low-lvl/.../PROJ
 - Today the only available command is `RESET_MEM` (`main.c:174`): it calls `Haptic_ResetMemory()` (x_mm, v_mms, x_max, prev_x_mm = 0) but does not move `enc1_val`. It cannot align the two.
 - `ZERO_ENC;<counts>` sets `enc1_val = <counts>` (NOT 0) so firmware x == host x, then resets the haptic memory.
 
-`<counts>` = `home_counts(Linear_INS, home_val, cpr)` = `round((2*home_val/D)/(2*pi)*cpr)`, D = 19.01 mm, cpr = 1600 -> for `home_val = -10` this is **-268**.
+`<counts>` = `home_counts(Linear_INS, home_val, cpr)` = `round((2*home_val/D)/(2*pi)*cpr)`, D = 19.01 mm, cpr = 2400 (Linear, E38-S6-600) -> for `home_val = -10` this is **-402**.
 
 ## Host behaviour
 
@@ -62,3 +62,7 @@ Notes:
 ## Enabling
 
 Flash the patched firmware, then start the backend with `FIRMWARE_ZERO_ENC=1` (there is no frontend flag: the server's `FIRMWARE_ZERO_ENC` decides the `command` in the Set Zero reply, and in Web Serial mode the browser simply writes that `command` to the port; `/encoder/state` exposes `firmware_zero_enc`, shown as a hint in Settings). With `ZERO_ENC` the reply's `offset` is the adjusted one and the browser uses it as is. Keep it `0` for stock firmware.
+
+## Firmware constants must match hardware
+
+`needle_haptic.h` `ENC1_CPR` must change from 1600 to **2400** (Linear encoder E38-S6-600, 600 PPR x4). Otherwise the firmware computes depth with 0.0373 mm/count instead of 0.0249 mm/count, i.e. 1.5x too deep, and the skin/pleura forces arrive early. The host (tissue_model.py LINEAR_CPR) and firmware must use the same value.
