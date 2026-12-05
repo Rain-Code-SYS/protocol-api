@@ -52,11 +52,11 @@ class RemoteEncoderTests(unittest.TestCase):
         a = self.hub.get(self.alice)
         a.ingest(1, 5, 6, 7)
         r = a.zero("Joint_PITCH")
-        self.assertEqual(r["offset"], 6 - 400)         # pitch = Enc_2 (=6); home 90 deg = 400 counts
+        self.assertEqual(r["offset"], 6 + 400)         # pitch = Enc_2 (=6); home 90 deg = 400 counts
         self.assertAlmostEqual(r["value"], 90.0)
         self.assertEqual(self.hub.get(self.bob).config["Joint_PITCH"]["offset"], 0)
         again = EncoderHub(self.db).get(self.alice)      # รีสตาร์ตเซิร์ฟเวอร์ = สร้างใหม่จาก DB
-        self.assertEqual(again.config["Joint_PITCH"]["offset"], 6 - 400)
+        self.assertEqual(again.config["Joint_PITCH"]["offset"], 6 + 400)
 
     def test_set_config_persists_and_validates(self):
         a = self.hub.get(self.alice)
@@ -201,7 +201,7 @@ class IngestApiTests(unittest.TestCase):
         self.assertTrue(self.http.get("/simulation/pose", headers=a).json()["connected"])
         self.assertFalse(self.http.get("/simulation/pose", headers=b).json()["connected"])
         r = self.http.post("/encoder/zero/Joint_PITCH", headers=a).json()
-        self.assertEqual((r["offset"], r["home_val"], r["unit"]), (6 - 400, 90.0, "deg"))
+        self.assertEqual((r["offset"], r["home_val"], r["unit"]), (6 + 400, 90.0, "deg"))
         r = self.http.post("/encoder/zero/Joint_PITCH", json={"home_val": 0}, headers=a).json()
         self.assertEqual((r["offset"], r["home_val"]), (6, 0.0))
         self.assertEqual(self.http.post("/encoder/zero/Joint_PITCH", json={"home_val": "x"}, headers=a).status_code, 422)

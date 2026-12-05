@@ -213,7 +213,7 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual((r["offset"], r["home_val"], r["unit"]), (-1234, 0.0, "deg"))
         self.assertAlmostEqual(r["value"], 0.0)
         r = self.svc.zero("Joint_PITCH", 45)
-        self.assertEqual(r["offset"], 777 - 200)
+        self.assertEqual(r["offset"], 777 + 200)   # pitch invert: offset = raw + home_counts
         self.assertAlmostEqual(r["value"], 45.0)
         self.assertEqual(self.svc.config["Joint_PITCH"]["home_val"], 45.0)
         r = self.svc.zero("Linear_INS")      # home -10 mm = -402 counts (cpr 2400: 10 / 0.024884 = 401.9)

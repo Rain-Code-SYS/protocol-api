@@ -82,11 +82,13 @@ class Trajectory:
         c = cls.counts_for_depth
         y1, p1 = (yaw if yaw1 is None else yaw1), (pitch if pitch1 is None else pitch1)
         # default mapping: Enc_1 = linear, Enc_2 = pitch, Enc_3 = yaw (swapped vs the reference on purpose)
-        return cls([(0, 0, pitch, yaw), (t0, 0, pitch, yaw),
-                    (t0 + t_skin, c(X_SKIN_PUNCTURE), pitch + (p1 - pitch) * .3, yaw + (y1 - yaw) * .3),
-                    (t0 + t_muscle, c(X_MUSCLE), pitch + (p1 - pitch) * .5, yaw + (y1 - yaw) * .5),
-                    (t0 + t_pleura, c(X_PLEURA), p1, y1),
-                    (t0 + t_end, c(X_PLEURA), p1, y1)])
+        # pitch counts DEcrease when the arm bends down (Joint_PITCH invert=True, measured): ``pitch`` args are the bend
+        # magnitude in counts, Enc_2 carries -pitch.
+        return cls([(0, 0, -pitch, yaw), (t0, 0, -pitch, yaw),
+                    (t0 + t_skin, c(X_SKIN_PUNCTURE), -(pitch + (p1 - pitch) * .3), yaw + (y1 - yaw) * .3),
+                    (t0 + t_muscle, c(X_MUSCLE), -(pitch + (p1 - pitch) * .5), yaw + (y1 - yaw) * .5),
+                    (t0 + t_pleura, c(X_PLEURA), -p1, y1),
+                    (t0 + t_end, c(X_PLEURA), -p1, y1)])
 
 
 class FakeBoard:
@@ -95,7 +97,7 @@ class FakeBoard:
     def __init__(self, trajectory: Optional[Callable[[float], Tuple[int, int, int]]] = None, boot_tick_ms: int = 5000,
                  zero_enc: bool = False, auto_advance_ms: int = 0, port: str = "FAKE", baudrate: int = 2000000):
         self.port, self.baudrate, self.timeout, self.write_timeout = port, baudrate, 0, 0.05
-        self.trajectory = trajectory or (lambda t: (0, 400, 0))
+        self.trajectory = trajectory or (lambda t: (0, -400, 0))
         self.zero_enc = zero_enc
         self.auto_advance_ms = auto_advance_ms          # in_waiting advances fake time by this many ms (for threaded readers)
         self.is_open = True

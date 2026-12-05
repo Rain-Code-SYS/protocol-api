@@ -240,7 +240,7 @@ class DepthFormulaTests(unittest.TestCase):
     def test_default_axes_mapping(self):
         m = make_model()
         self.assertEqual({k: (a.channel, a.cpr, a.offset, a.home_val, a.invert) for k, a in m.axes.items()},
-                         {"yaw": ("enc3", 1600.0, 0, 0.0, False), "pitch": ("enc2", 1600.0, 0, 90.0, False),
+                         {"yaw": ("enc3", 1600.0, 0, 0.0, False), "pitch": ("enc2", 1600.0, 0, 90.0, True),
                           "linear": ("enc1", 2400.0, 0, -10.0, False)})
 
     def test_default_cpr_locked(self):
@@ -267,7 +267,7 @@ class DepthFormulaTests(unittest.TestCase):
 
     def test_pose_angles(self):
         m = make_model()
-        p = m.pose(0, 400, 200)      # enc3 = yaw 45 deg, enc2 = pitch 90 deg
+        p = m.pose(0, -400, 200)     # enc3 = yaw 45 deg, enc2 = pitch 90 deg (pitch invert: counts DEcrease when bending down)
         self.assertAlmostEqual(p["yaw_deg"], 45.0)
         self.assertAlmostEqual(p["pitch_deg"], 90.0)
         self.assertAlmostEqual(p["lung_mm"], 33.5)

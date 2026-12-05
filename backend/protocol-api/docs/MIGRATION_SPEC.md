@@ -142,3 +142,13 @@ Definition of Done / verification:
 - Constants: `LINEAR_CPR = 2400` (tissue_model.py, JS mirror in static/haptic_model.js, encoder_service.py DEFAULT_CONFIG, encoder_config.json). `ENC_CPR = 1600` is kept for yaw/pitch.
 - yaw/pitch cpr 1600 is **unverified** on hardware (do not change without measuring). Lock tests: test_tissue_model / test_encoder_service / haptic_model.test.js.
 - Saved configs that already hold an explicit Linear cpr 1600 keep it until edited in Settings (re-Set Zero needed); legacy/old-format configs normalize to 2400.
+
+
+## 14. Pitch invert default true + measured scale 4.214 counts/deg
+
+- Measured on the real device with an inclinometer: Joint_PITCH (Enc_2) counts **decrease** when the arm bends down (tip lower, pitch from vertical increases). +66.65 deg (bent fully down) <-> e2 = -450; -39.9 deg (raised fully) <-> e2 = -1.
+- Default `invert` is therefore **true for Joint_PITCH**; Joint_YAW stays false (CW rotation -> counts decrease matches the reference sign) and Linear_INS stays false. Applied in encoder_service.py DEFAULT_CONFIG, tissue_model.py axes, static/haptic_model.js axes, encoder_config.json; migrated/old configs get it via normalize_config (fills from DEFAULT_CONFIG). Set Zero with invert: offset = raw + home_counts (already handled in tissue_model.offset_for_zero / encoder_service.zero).
+- Measured scale: 449 counts / 106.55 deg = **4.214 counts/deg** (cpr 1517 equivalent). cpr stays **1600** by user decision, so with 1600 the span reads 449/1600*360 = 101.0 deg, about 5% low vs the inclinometer. No cpr was changed.
+- Recommendation: re-check later with a second independent reference (second inclinometer/protractor, or a known mechanical stop) before changing yaw/pitch cpr.
+- Saved configs with an explicit pitch invert=false keep it until changed in Settings (re-Set Zero needed).
+- Lock tests: tests/test_encoder_config_link.py PitchInvertDefaultTests, tests/haptic_model.test.js (default invert flags; 449-count span = +101.0 deg). Fake board: Trajectory.insertion pitch args are bend counts, Enc_2 carries the negative.

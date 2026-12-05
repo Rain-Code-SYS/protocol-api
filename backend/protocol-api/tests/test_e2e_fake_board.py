@@ -292,7 +292,7 @@ class ServiceE2E(ServiceBase, unittest.TestCase):
         self.assertEqual((r_yaw["offset"], r_yaw["home_val"], r_yaw["unit"]), (37, 0.0, "deg"))
         self.assertEqual(r_yaw["value"], 0.0)
         r_p = self.svc.zero("Joint_PITCH", 90.0)
-        self.assertEqual(r_p["offset"], 123 - 400)
+        self.assertEqual(r_p["offset"], 123 + 400)   # pitch invert default: offset = raw + home_counts
         self.assertAlmostEqual(r_p["value"], 90.0, places=9)
         self.assertTrue(self.svc.state()["needs_rezero"])         # Linear not zeroed yet
         r_l = self.svc.zero("Linear_INS", -10.0)
@@ -532,7 +532,7 @@ def build_fixture():
     text = raw.decode("latin-1")
     lines = [l for l in re.split(r"\r?\n", text)]
     parsed = []
-    cfg = {"offset": {"enc1": 402, "enc2": -277, "enc3": 37}}
+    cfg = {"offset": {"enc1": 402, "enc2": 523, "enc3": 37}}
     for l in lines:
         if not l.strip():
             continue
@@ -545,7 +545,7 @@ def build_fixture():
             item["legacy4"] = list(parse_line(l))
             m = tissue_model
             j = {"yaw_deg": m.joint_value("Joint_YAW", dpar[3], 37, 1600, False),
-                 "pitch_deg": m.joint_value("Joint_PITCH", dpar[2], -277, 1600, False),
+                 "pitch_deg": m.joint_value("Joint_PITCH", dpar[2], 523, 1600, True),
                  "linear_mm": m.linear_mm(dpar[1], 402, 2400, False)}
             item["joints"] = j
             item["tip"] = list(m.needle_tip(math.radians(j["yaw_deg"]), math.radians(j["pitch_deg"]), j["linear_mm"]))
@@ -562,7 +562,7 @@ def build_fixture():
         parsed.append(item)
     return {"baud": BAUD, "chunks": [c.decode("latin-1") for c in chunks], "lines": parsed,
             "config": {"Joint_YAW": {"encoder_id": "Enc_3", "cpr": 1600, "offset": 37, "home_val": 0.0, "invert": False},
-                       "Joint_PITCH": {"encoder_id": "Enc_2", "cpr": 1600, "offset": -277, "home_val": 90.0, "invert": False},
+                       "Joint_PITCH": {"encoder_id": "Enc_2", "cpr": 1600, "offset": 523, "home_val": 90.0, "invert": True},
                        "Linear_INS": {"encoder_id": "Enc_1", "cpr": 2400, "offset": 402, "home_val": -10.0, "invert": False}}}
 
 
@@ -571,7 +571,7 @@ class FixtureE2E(unittest.TestCase):
         """default wiring (differs from the reference on purpose): Enc_3 = yaw, Enc_2 = pitch"""
         traj = Trajectory.insertion(yaw1=37, pitch1=400)
         e1, e2, e3 = traj(1100)
-        self.assertEqual((e2, e3), (400, 37))
+        self.assertEqual((e2, e3), (-400, 37))   # pitch invert: Enc_2 = -counts
         self.assertEqual(traj(0)[1:], (0, 0))
 
     def test_fixture_is_current_and_covers_all_kinds(self):

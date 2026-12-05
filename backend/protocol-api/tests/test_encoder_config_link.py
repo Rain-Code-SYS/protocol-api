@@ -11,7 +11,7 @@ import requests
 
 from encoder_service import DEFAULT_CONFIG, EncoderService, home_counts
 from tests.helpers import offline_client
-from tissue_model import ENCODER_CONFIG_AXES, TissueResistanceModel
+from tissue_model import ENCODER_CONFIG_AXES, TissueResistanceModel, joint_value
 
 # CONFIG ด้านล่างเป็นค่าตั้งเอง (yaw=Enc_2, pitch=Enc_3) ซึ่งต่างจากค่าเริ่มต้น (yaw=Enc_3, pitch=Enc_2) โดยตั้งใจ
 CONFIG = {
@@ -106,7 +106,7 @@ class DefaultMappingLockTests(unittest.TestCase):
     def test_model_default_axes(self):
         m = make_model()
         self.assertEqual({a: c.channel for a, c in m.axes.items()}, {"yaw": "enc3", "pitch": "enc2", "linear": "enc1"})
-        j = m.joint_values(0, 400, 200)     # Enc_2 = pitch 90 deg, Enc_3 = yaw 45 deg
+        j = m.joint_values(0, -400, 200)    # Enc_2 (pitch invert) = pitch 90 deg, Enc_3 = yaw 45 deg
         self.assertAlmostEqual(j["pitch_deg"], 90.0)
         self.assertAlmostEqual(j["yaw_deg"], 45.0)
 
@@ -205,6 +205,38 @@ class PoseTests(unittest.TestCase):
         p = make_model().pose(0, 0, 0)
         for k in ("pitch_deg", "yaw_deg", "depth_mm", "pleura_mm", "lung_mm"):
             self.assertIn(k, p)
+
+
+class PitchInvertDefaultTests(unittest.TestCase):
+    """Measured on the real device with an inclinometer: Joint_PITCH (Enc_2) counts DEcrease when the arm bends down
+    (+66.65 deg <-> e2 = -450, -39.9 deg <-> e2 = -1; 449 counts / 106.55 deg = 4.214 counts/deg, cpr kept 1600).
+    So default invert: pitch True; yaw False (CW rotation -> counts decrease = reference sign); linear False."""
+
+    def test_default_invert_flags(self):
+        self.assertEqual({j: c["invert"] for j, c in DEFAULT_CONFIG.items()},
+                         {"Joint_YAW": False, "Joint_PITCH": True, "Linear_INS": False})
+        m = make_model()
+        self.assertEqual({a: c.invert for a, c in m.axes.items()}, {"yaw": False, "pitch": True, "linear": False})
+        path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "encoder_config.json")
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        self.assertEqual({j: data[j]["invert"] for j in DEFAULT_CONFIG}, {"Joint_YAW": False, "Joint_PITCH": True, "Linear_INS": False})
+
+    def test_migrated_config_gets_pitch_invert_true(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "c.json")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump({"Joint_PITCH": {"encoder_id": "Enc_2", "ppr": 400, "offset": 5}}, f)
+            self.assertTrue(EncoderService(path).config["Joint_PITCH"]["invert"])
+
+    def test_hand_computed_span_449_counts_is_101_deg(self):
+        cal = make_model().axes["pitch"]
+        lo = joint_value("Joint_PITCH", -450, cal.offset, cal.cpr, cal.invert)
+        hi = joint_value("Joint_PITCH", -1, cal.offset, cal.cpr, cal.invert)
+        self.assertAlmostEqual(lo, 450 / 1600 * 360)
+        self.assertAlmostEqual(hi, 1 / 1600 * 360)
+        self.assertAlmostEqual(lo - hi, 449 / 1600 * 360)      # = +101.025 deg: bending down (counts fall) increases pitch
+        self.assertAlmostEqual(lo - hi, 101.0, delta=0.03)
 
 
 if __name__ == "__main__":

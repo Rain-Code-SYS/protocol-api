@@ -18,7 +18,7 @@ OUT = os.path.join(HERE, "haptic_vectors.json")
 
 DEFAULT_CONFIG = {
     "Joint_YAW": {"encoder_id": "Enc_3", "cpr": 1600, "offset": 0, "home_val": 0.0, "invert": False},
-    "Joint_PITCH": {"encoder_id": "Enc_2", "cpr": 1600, "offset": 0, "home_val": 90.0, "invert": False},
+    "Joint_PITCH": {"encoder_id": "Enc_2", "cpr": 1600, "offset": 0, "home_val": 90.0, "invert": True},
     "Linear_INS": {"encoder_id": "Enc_1", "cpr": 2400, "offset": 0, "home_val": -10.0, "invert": False},
 }
 CUSTOM_CONFIG = {

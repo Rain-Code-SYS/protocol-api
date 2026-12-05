@@ -11,7 +11,7 @@
         "cpr": 1600,
         "offset": 0,
         "home_val": 90.0,
-        "invert": false
+        "invert": true
     },
     "Linear_INS": {
         "encoder_id": "Enc_1",

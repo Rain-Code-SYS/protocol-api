@@ -173,7 +173,7 @@ class TissueResistanceModel:
         # แก้ในหน้า Settings (Set Zero / home_val / invert / สลับเอนโค้ดเดอร์) แล้วเรียก apply_encoder_config_from_api() ซิงก์ให้ตรงกัน
         self.axes: Dict[str, AxisCalibration] = {
             "yaw": AxisCalibration("enc3", home_val=DEFAULT_HOME["Joint_YAW"]),
-            "pitch": AxisCalibration("enc2", home_val=DEFAULT_HOME["Joint_PITCH"]),
+            "pitch": AxisCalibration("enc2", home_val=DEFAULT_HOME["Joint_PITCH"], invert=True),
             "linear": AxisCalibration("enc1", cpr=float(LINEAR_CPR), home_val=DEFAULT_HOME["Linear_INS"]),
         }
         self.last_step: Optional[Dict[str, float]] = None   # ผลของ step() ล่าสุด (ไว้ให้เทสต์/ดีบัก)
