@@ -14,9 +14,10 @@ from db import Database
 class AuthServiceTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.addCleanup(self.tmp.cleanup)          # cleanups ทำย้อนลำดับ: ปิด DB ก่อนลบโฟลเดอร์
         self.path = os.path.join(self.tmp.name, "app.db")
         self.db = Database("", sqlite_path=self.path)
+        self.addCleanup(self.db.close)
         self.svc = AuthService(self.db)
 
     def reg(self, email="alice@example.com", name="Alice", pw="secret1"):
@@ -116,6 +117,7 @@ class AuthServiceTests(unittest.TestCase):
         uid = self.svc.verify(token)
         self.db.execute("INSERT INTO attempts (user_id, data) VALUES (?, ?)", (uid, json.dumps({"score": 80})))
         again = AuthService(Database("", sqlite_path=self.path))
+        self.addCleanup(again.db.close)
         self.assertEqual(again.verify(token), uid)
         self.assertEqual(again.login("alice@example.com", "secret1")["username"], "Alice")
         self.assertEqual(again.db.query("SELECT data FROM attempts WHERE user_id = ?", (uid,))[0][0], '{"score": 80}')
@@ -157,6 +159,7 @@ class AttemptsPerUserApiTests(unittest.TestCase):
 
         self.tmp = tempfile.TemporaryDirectory()
         database = Database("", sqlite_path=os.path.join(self.tmp.name, "app.db"))
+        self.database = database
         self.patches = [
             mock.patch.object(main, "database", database),
             mock.patch.object(main, "auth", AuthService(database)),
@@ -168,6 +171,7 @@ class AttemptsPerUserApiTests(unittest.TestCase):
     def tearDown(self):
         for p in reversed(self.patches):
             p.stop()
+        self.database.close()
         self.tmp.cleanup()
 
     def signup(self, name, email=None):

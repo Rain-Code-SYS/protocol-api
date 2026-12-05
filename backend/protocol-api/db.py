@@ -54,6 +54,14 @@ class Database:
             self._conn.execute("PRAGMA foreign_keys = ON")
         self._init_schema()
 
+    def close(self):
+        """ปิดการเชื่อมต่อ (ใช้ในเทสต์/ปิดโปรแกรม; Windows ลบไฟล์ sqlite ที่ยังเปิดอยู่ไม่ได้)"""
+        with self._lock:
+            if self.is_pg:
+                self._pool.closeall()
+            else:
+                self._conn.close()
+
     def _init_schema(self):
         serial = "BIGSERIAL PRIMARY KEY" if self.is_pg else "INTEGER PRIMARY KEY AUTOINCREMENT"
         for stmt in SCHEMA:
