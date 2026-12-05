@@ -259,8 +259,13 @@ def list_sessions():
 # เอนโค้ดเดอร์ (หน้า Settings): config, ค่าสด, Set Zero, เชื่อมต่อ Serial
 # =========================================================================
 class EncoderJointConfig(BaseModel):
-    encoder_id: str
-    ppr: int = Field(ge=1)
+    encoder_id: Optional[str] = None
+    cpr: Optional[int] = Field(default=None, ge=1)
+    home_val: Optional[float] = None
+    invert: Optional[bool] = None
+
+class EncoderZeroBody(BaseModel):
+    home_val: Optional[float] = None            # ไม่ระบุ = ใช้ home_val ใน config
 
 class EncoderConnectBody(BaseModel):
     port: Optional[str] = None                  # ไม่ระบุ = เลือกให้เองเมื่อเครื่องเห็นพอร์ตเดียว
@@ -276,6 +281,14 @@ class EncoderIngest(BaseModel):
     enc3: int = Field(ge=-_I32, le=_I32)
     bad_lines: Optional[int] = Field(default=None, ge=0, le=_I32)
     last_raw: Optional[str] = Field(default=None, max_length=200)
+    ts: Optional[int] = Field(default=None, ge=-_I32, le=2 ** 32)   # ts ของ DATA (uint32 ms) ถ้าไม่ส่งใช้ timestamp
+    force_N: Optional[float] = None
+    voltage_V: Optional[float] = None
+    dac_raw: Optional[int] = Field(default=None, ge=-_I32, le=_I32)
+    duty_pct: Optional[float] = None
+    pwm_raw: Optional[int] = Field(default=None, ge=-_I32, le=_I32)
+    rtt_ms: Optional[float] = None
+    board_resets: Optional[int] = Field(default=None, ge=0, le=_I32)
 
 def _bearer(authorization: Optional[str]) -> Optional[str]:
     if authorization and authorization.lower().startswith("bearer "):
@@ -305,7 +318,7 @@ def _enc(user: Optional[str]) -> EncoderService:
 
 @app.get("/encoder/state")
 def encoder_state(user: Optional[str] = Depends(optional_user)):
-    """config (encoder_id/ppr/offset) + ค่า raw ล่าสุดของ Enc_1..3 + สถานะการเชื่อมต่อ"""
+    """config (encoder_id/cpr/offset/home_val/invert) + ค่า deg/mm ต่อข้อต่อ + force/volt/dac/duty/pwm/rtt + ค่า raw ล่าสุดของ Enc_1..3 + สถานะการเชื่อมต่อ"""
     return _enc(user).state()
 
 @app.get("/encoder/ports")
@@ -316,20 +329,22 @@ def encoder_ports(user: Optional[str] = Depends(optional_user)):
 @app.put("/encoder/config")
 def encoder_set_config(body: Dict[str, EncoderJointConfig], user: Optional[str] = Depends(optional_user)):
     try:
-        cfg = _enc(user).set_config({k: v.model_dump() for k, v in body.items()})
+        cfg = _enc(user).set_config({k: v.model_dump(exclude_none=True) for k, v in body.items()})
     except ValueError as err:
         raise HTTPException(status_code=400, detail=str(err))
     return {"ok": True, "config": cfg}
 
 @app.post("/encoder/zero/{joint}")
-def encoder_zero(joint: str, user: Optional[str] = Depends(optional_user)):
+def encoder_zero(joint: str, body: Optional[EncoderZeroBody] = None, user: Optional[str] = Depends(optional_user)):
     try:
-        offset = _enc(user).zero(joint)
+        res = _enc(user).zero(joint, body.home_val if body else None)
     except KeyError:
         raise HTTPException(status_code=404, detail=f"ไม่รู้จักข้อต่อ '{joint}'")
+    except ValueError as err:
+        raise HTTPException(status_code=400, detail=str(err))
     except RuntimeError as err:
         raise HTTPException(status_code=409, detail=str(err))
-    return {"ok": True, "joint": joint, "offset": offset}
+    return {"ok": True, "joint": joint, **res}
 
 @app.post("/encoder/connect")
 def encoder_connect(body: EncoderConnectBody, user: Optional[str] = Depends(optional_user)):
@@ -347,7 +362,10 @@ def encoder_disconnect(user: Optional[str] = Depends(optional_user)):
 @app.post("/encoder/ingest")
 def encoder_ingest(body: EncoderIngest, user: str = Depends(current_user)):
     """เบราว์เซอร์ส่งค่าล่าสุดจากบอร์ดมาเก็บเป็นสถานะของบัญชีนี้ (ใช้กับหน้า Simulation / Set Zero)"""
-    encoder_hub.get(user).ingest(body.timestamp, body.enc1, body.enc2, body.enc3, body.bad_lines, body.last_raw)
+    encoder_hub.get(user).ingest(
+        body.ts if body.ts is not None else body.timestamp, body.enc1, body.enc2, body.enc3,
+        body.bad_lines, body.last_raw, body.force_N, body.voltage_V, body.dac_raw, body.duty_pct,
+        body.pwm_raw, body.rtt_ms, body.board_resets)
     return {"ok": True}
 
 # =========================================================================
@@ -431,7 +449,7 @@ def simulation_pose(user: Optional[str] = Depends(optional_user)):
         raw = st["raw"]
         pose = model.pose(raw["Enc_1"], raw["Enc_2"], raw["Enc_3"])
     live = st["connected"] and st["age_ms"] is not None and st["age_ms"] < 1500
-    return {**pose, "connected": st["connected"], "live": live}
+    return {**pose, "connected": st["connected"], "live": live, "needs_rezero": st["needs_rezero"], "board_resets": st["board_resets"]}
 
 @app.on_event("shutdown")
 def _close_encoder():
