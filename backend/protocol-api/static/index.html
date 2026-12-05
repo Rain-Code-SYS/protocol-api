@@ -265,6 +265,11 @@ td.empty{text-align:center;color:var(--muted);padding:28px 12px;white-space:norm
 .sett fieldset{margin-bottom:28px}
 .sett fieldset:last-child{margin-bottom:0}
 .sett-hint{margin:10px 0 0;color:var(--muted);font-size:.95rem}
+.rezero-bar{margin:0 0 12px;padding:10px 14px;border-radius:10px;background:#d23b3b;color:#fff;font-weight:700}
+.enc-tel{display:flex;flex-wrap:wrap;gap:6px 18px;margin:10px 0 0;font-size:.92rem}
+.enc-tel b{font-variant-numeric:tabular-nums;color:var(--accent)}
+.enc input.num{width:78px}
+.enc-opt{display:flex;align-items:center;gap:8px;margin:10px 0 0;font-size:.95rem}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 
 /* ---- Login / profile menu ---- */
@@ -440,6 +445,7 @@ td.empty{text-align:center;color:var(--muted);padding:28px 12px;white-space:norm
 </main>
 
 <main class="wrap sim" id="view-sim" hidden>
+  <div class="rezero-bar" id="simRezero" role="alert" hidden></div>
   <div class="sim-head"><h1><span id="simProc"></span> &rsaquo; <span data-i18n="simTitle">Simulation</span></h1><a class="mini" href="#dashboard" data-i18n="simExit">Exit</a></div>
   <div class="sim-grid">
     <div class="sim-stage" id="simStage"><canvas id="simCv"></canvas><div class="sim-banner" id="simBanner" hidden></div><div class="sim-conn" id="simConn"></div><div class="sim-credit" id="simCredit" hidden></div>
@@ -545,9 +551,13 @@ td.empty{text-align:center;color:var(--muted);padding:28px 12px;white-space:norm
     </div>
     <p class="sett-hint" id="encDiag" role="status" hidden></p>
     <p class="sett-hint" id="encWs" role="status" hidden></p>
+    <div class="rezero-bar" id="encRezero" role="alert" hidden></div>
     <p class="sett-hint" data-i18n="eHint"></p>
+    <p class="sett-hint" data-i18n="eHelp"></p>
+    <div class="enc-tel" id="encTel"></div>
+    <label class="enc-opt"><input type="checkbox" id="encSendV"><span data-i18n="eSendV"></span></label>
     <div class="tbl-wrap"><table>
-      <thead><tr><th data-i18n="eJoint">Joint</th><th data-i18n="eEnc">Encoder</th><th>PPR</th><th data-i18n="eAct">Action</th><th data-i18n="eLive">Live net (raw)</th></tr></thead>
+      <thead><tr><th data-i18n="eJoint">Joint</th><th data-i18n="eEnc">Encoder</th><th data-i18n="eCpr">CPR</th><th data-i18n="eOffset">Offset</th><th data-i18n="eHome">Zero = real value (°/mm)</th><th data-i18n="eInvert">Invert</th><th data-i18n="eAct">Action</th><th data-i18n="eValue">Value</th><th data-i18n="eLive">Live net (raw)</th></tr></thead>
       <tbody id="encRows"></tbody>
     </table></div>
     <div class="actions"><span class="status" id="encMsg" role="status"></span><button type="button" class="mini pri" id="encSave" data-i18n="eSave">Save encoder settings</button></div>
@@ -563,6 +573,7 @@ td.empty{text-align:center;color:var(--muted);padding:28px 12px;white-space:norm
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="/static/haptic_model.js"></script>
+<script src="/static/serial_parser.js"></script>
 <script src="/static/anatomy.js"></script>
 <script src="/static/procedure_room.js"></script>
 <script src="/static/skin_window.js"></script>
@@ -629,7 +640,7 @@ $('cancel').addEventListener('click', () => {
 render();
 // ---- Settings: language + theme (saved in this browser) ----
 const I18N = {
- en:{cSoon:'Coming soon',aSub:'Your history and progress are saved to your own account',eNoWebSerial:'This browser cannot read the board over USB. Use Chrome or Edge on a computer (the site must be HTTPS or localhost).',eWsOpenErr:'Could not open the port (is another program using it?)', eWsNoBytes:'Port is open but the board has sent NOTHING yet. Check: firmware is running (press Reset), UART is the ST-Link VCP one, baud = 2000000.', eWsBadFmt:'Receiving data, but it is not in the expected format timestamp;enc1;enc2;enc3. Last line seen:', eWsGood:'Receiving from the board:', eWsBytes:'bytes', eWsOkLines:'valid lines',eWsLost:'The USB connection was lost',simFfOn:'Force feedback on',simFfNeed:'Force feedback needs the board connected in Settings',aEmail:'Email',aLoginId:'Email or username',aEmailErr:'Please enter a valid email address',aEmailTaken:'This email is already registered. Please sign in instead',aUser:'Username (display name)',aPass:'Password',aPass2:'Confirm password',aLogin:'Sign in',aReg:'Create account',aToReg:'No account? Create one',aToLogin:'Already have an account? Sign in',aLogout:'Sign out',aAs:'Signed in as',aBad:'Wrong email/username or password',aTaken:'This username is already taken. Please choose another',aLocked:'Too many wrong attempts. Wait a moment and try again',aUserErr:'Username: 3–32 characters, only letters, numbers, _ . -',aPassErr:'Password must be at least 6 characters',aMismatch:'Passwords do not match',aExpired:'Session expired, please sign in again',aWait:'Connecting to the backend…',aBusy:'Please wait…',home:'Home',dash:'Dashboard',hist:'History',mods:'Modules',sett:'Settings',prof:'Student Profile',soon:'Not available yet',
+ en:{cSoon:'Coming soon',aSub:'Your history and progress are saved to your own account',eNoWebSerial:'This browser cannot read the board over USB. Use Chrome or Edge on a computer (the site must be HTTPS or localhost).',eWsOpenErr:'Could not open the port (is another program using it?)', eWsNoBytes:'Port is open but the board has sent NOTHING yet. Check: firmware is running (press Reset), UART is the ST-Link VCP one, baud = 2000000.', eWsBadFmt:'Receiving data, but it is not in the expected DATA;ts;enc1;enc2;enc3;force;volt;dac;duty;pwm format (10 fields). Last line seen:', eWsGood:'Receiving from the board:', eWsBytes:'bytes', eWsOkLines:'valid lines',eWsLost:'The USB connection was lost',simFfOn:'Force feedback on',simFfNeed:'Force feedback needs the board connected in Settings',aEmail:'Email',aLoginId:'Email or username',aEmailErr:'Please enter a valid email address',aEmailTaken:'This email is already registered. Please sign in instead',aUser:'Username (display name)',aPass:'Password',aPass2:'Confirm password',aLogin:'Sign in',aReg:'Create account',aToReg:'No account? Create one',aToLogin:'Already have an account? Sign in',aLogout:'Sign out',aAs:'Signed in as',aBad:'Wrong email/username or password',aTaken:'This username is already taken. Please choose another',aLocked:'Too many wrong attempts. Wait a moment and try again',aUserErr:'Username: 3–32 characters, only letters, numbers, _ . -',aPassErr:'Password must be at least 6 characters',aMismatch:'Passwords do not match',aExpired:'Session expired, please sign in again',aWait:'Connecting to the backend…',aBusy:'Please wait…',home:'Home',dash:'Dashboard',hist:'History',mods:'Modules',sett:'Settings',prof:'Student Profile',soon:'Not available yet',
   dTitle:'Select Training Modules',dSub:'Select a procedure, then press Start Modules',lvlMid:'Intermediate',lvlAdv:'Advanced',go:'Start Modules →',
   d1a:'Pleural space drainage',d1b:'and chest tube insertion',d2a:'Peritoneal fluid aspiration',d2b:'and patient prep',d3a:'Pericardial fluid aspiration',d3b:'and needle placement',
   crumb:'› Simulation setup',crumbT:'Simulation Setup',cfg:'Case configuration',age:'Patient age',ped:'Pediatric',adu:'Adult',ger:'Geriatric',
@@ -640,8 +651,8 @@ const I18N = {
   kSucc:'Success rate',kTime:'Avg. session time',kAcc:'Overall accuracy',kLat:'Latest score',past:'Past training sessions',thDate:'Date',thProc:'Procedure',
   thMode:'Training mode',thScore:'Score',thAct:'Actions',demo:'Sample data, for layout preview only',pass:'Pass: score ≥',noData:'No data yet',
   emptyRows:'No training sessions yet. Completed sessions will appear here.',week:'Week',view:'View',viewT:'Session details are not built yet',mU:'m',sU:'s',
-  sTitle:'Settings',sTheme:'Appearance',thSys:'Use device setting',thLight:'Light',thDark:'Dark',thHint:'Use device setting follows your computer’s light or dark mode.',sLang:'Language',eTitle:'Encoder & mechanism monitor',eHint:'Needs the FastAPI backend (main.py). Only one program can open the serial port, so close serial_bridge or the debugger before connecting. Set Zero while the needle is parallel to the ground; it is saved immediately. Slider: press Set Zero with the needle fully inserted.',ePort:'Port',eNoBytes:'Nothing received from this port. Check that it is the STM32’s port (not another COM), the baud rate is 2000000, and the firmware is sending.',eBadLines:'Receiving lines but cannot read them (expected timestamp;enc1;enc2;enc3). Last line:',eLost:'Data stopped arriving. Check the cable and the board.',ePortPick:'Select port',eNoPort:'No serial port found',ePortRefresh:'Refresh ports',ePortNone:'Select a port first',eConnect:'Connect',eDisc:'Disconnect',eConnecting:'Connecting…',eOn:'Connected',eStale:'Connected, no data yet',eOff:'Not connected',eApiErr:'Cannot reach the backend (is main.py running on :8000?)',eJoint:'Joint',eEnc:'Encoder',eAct:'Action',eLive:'Live net (raw)',eZero:'Set Zero',eSave:'Save encoder settings',eSaved:'Encoder settings saved',eZeroed:'Zeroed at',ePprErr:'PPR must be a whole number, 1 or more',eYaw:'Yaw (Z)',ePitch:'Pitch (Y)',eSlider:'Slider',eIso:'Isometric',eTop:'Top (XY)',eSide:'Side (YZ)',simTitle:'Simulation',simExit:'Exit',simPerf:'Performance & Suggestions',simAngle:'Insert angle score',simTilt:'Tilt from perpendicular',simReset:'Reset attempt',simIdle:'Hold the needle perpendicular to the skin',simAligned:'Perpendicular – ready to insert',simIn:'Inserting…',simOk:'Success – needle in the pleural space',simFail:'Failed – needle hit the lung',simOff:'Encoder not streaming: connect it in Settings',simApi:'Cannot reach the backend (main.py :8000)',simSaved:'Result saved to History',simSaveErr:'Could not save the result',tbTitle:'Toolbar',tPointer:'Pointer',tOrbit:'Camera Orbit',tZoom:'Zoom',tNeedle:'Needle',tLayers:'Layers',tMeasure:'Measure',tZone:'Highlight',tUndo:'Undo',tRedo:'Redo',lSkin:'Skin',lRibs:'Ribs',lLungs:'Lungs',setTitle:'Settings',sSfx:'SFX On/Off',sFf:'Force Feedback',sDiff:'Difficulty',dEasy:'Easy',dMed:'Medium',dHard:'Hard',mPleura:'to pleura',mLung:'to lung',simNo3d:'3D view needs three.js (internet connection to cdnjs.cloudflare.com)',simOffSite:'Choose the puncture point in the 4th–6th intercostal space, anterior to the mid-axillary line (press Highlight to see the zone)',simWrongSite:'Failed – wrong site (use the 4th–6th intercostal space, anterior to the mid-axillary line)',simPickHint:'Pointer: click anywhere on the chest to choose the puncture point (press Highlight to see the correct zone \u2013 other points will fail)',rateLbl:'Success Rate',accLbl:'Session accuracy',simHist:'History & Analytics',spGood:'Steady',spPractice:'Needs practice',simLungLbl:'Avoid lung',simSpeedLbl:'Steady insertion speed',simFromLast:'from last attempt'},
- th:{cSoon:'เร็วๆ นี้',aSub:'ประวัติและพัฒนาการของคุณจะถูกเก็บไว้ในบัญชีของคุณเอง',eNoWebSerial:'เบราว์เซอร์นี้อ่านบอร์ดผ่าน USB ไม่ได้ กรุณาใช้ Chrome หรือ Edge บนคอมพิวเตอร์ (เว็บต้องเป็น HTTPS หรือ localhost)',eWsOpenErr:'เปิดพอร์ตไม่ได้ (อาจมีโปรแกรมอื่นใช้อยู่)', eWsNoBytes:'เปิดพอร์ตได้แล้ว แต่บอร์ด "ไม่ได้ส่งข้อมูลมาเลย" ให้เช็ก: เฟิร์มแวร์กำลังรันอยู่ไหม (กด Reset บนบอร์ด), ใช้ UART ที่ต่อกับ ST-Link VCP หรือเปล่า, baud = 2000000', eWsBadFmt:'มีข้อมูลเข้ามา แต่รูปแบบไม่ตรง timestamp;enc1;enc2;enc3 บรรทัดล่าสุดที่เห็น:', eWsGood:'กำลังรับข้อมูลจากบอร์ด:', eWsBytes:'ไบต์', eWsOkLines:'บรรทัดที่ใช้ได้',eWsLost:'การเชื่อมต่อ USB หลุด',simFfOn:'แรงสะท้อนกลับทำงาน',simFfNeed:'แรงสะท้อนกลับต้องเชื่อมต่อบอร์ดที่ Settings ก่อน',aEmail:'อีเมล',aLoginId:'อีเมลหรือชื่อผู้ใช้',aEmailErr:'กรุณากรอกอีเมลให้ถูกต้อง',aEmailTaken:'อีเมลนี้สมัครไว้แล้ว กรุณาเข้าสู่ระบบแทน',aUser:'ชื่อผู้ใช้ (ชื่อที่แสดง)',aPass:'รหัสผ่าน',aPass2:'ยืนยันรหัสผ่าน',aLogin:'เข้าสู่ระบบ',aReg:'สมัครสมาชิก',aToReg:'ยังไม่มีบัญชี? สมัครสมาชิก',aToLogin:'มีบัญชีแล้ว? เข้าสู่ระบบ',aLogout:'ออกจากระบบ',aAs:'เข้าสู่ระบบเป็น',aBad:'อีเมล/ชื่อผู้ใช้ หรือรหัสผ่านไม่ถูกต้อง',aTaken:'ชื่อผู้ใช้นี้ถูกใช้แล้ว กรุณาเลือกชื่ออื่น',aLocked:'ใส่รหัสผ่านผิดหลายครั้ง รอสักครู่แล้วลองใหม่',aUserErr:'ชื่อผู้ใช้ 3–32 ตัว ใช้ได้เฉพาะ a-z 0-9 _ . -',aPassErr:'รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร',aMismatch:'รหัสผ่านไม่ตรงกัน',aExpired:'หมดเวลาเข้าสู่ระบบ กรุณาเข้าสู่ระบบอีกครั้ง',aWait:'กำลังเชื่อมต่อ backend…',aBusy:'กรุณารอสักครู่…',home:'หน้าแรก',dash:'แดชบอร์ด',hist:'ประวัติ',mods:'โมดูล',sett:'การตั้งค่า',prof:'โปรไฟล์ผู้เรียน',soon:'ยังไม่เปิดให้ใช้งาน',
+  sTitle:'Settings',sTheme:'Appearance',thSys:'Use device setting',thLight:'Light',thDark:'Dark',thHint:'Use device setting follows your computer’s light or dark mode.',sLang:'Language',eTitle:'Encoder & mechanism monitor',eHint:'Needs the FastAPI backend (main.py). Only one program can open the serial port (2,000,000 baud), so close serial_bridge or the debugger before connecting. Set Zero saves immediately: put the mechanism in a known pose, type what that pose is in real life (Zero = real value) and press Set Zero. Linear: pull the needle back to the hard stop and set Zero = -10 mm.',ePort:'Port',eNoBytes:'Nothing received from this port. Check that it is the STM32’s port (not another COM), the baud rate is 2000000, and the firmware is sending DATA lines.',eBadLines:'Receiving lines but cannot read them (expected DATA;ts;enc1;enc2;enc3;force_mN;volt_mV;dac;duty_x10;pwm). Last line:',eLost:'Data stopped arriving. Check the cable and the board.',ePortPick:'Select port',eNoPort:'No serial port found',ePortRefresh:'Refresh ports',ePortNone:'Select a port first',eConnect:'Connect',eDisc:'Disconnect',eConnecting:'Connecting…',eOn:'Connected',eStale:'Connected, no data yet',eOff:'Not connected',eApiErr:'Cannot reach the backend (is main.py running on :8000?)',eJoint:'Joint',eEnc:'Encoder',eAct:'Action',eLive:'Live net (raw)',eZero:'Set Zero',eSave:'Save encoder settings',eSaved:'Encoder settings saved',eZeroed:'Zeroed at',eYaw:'Yaw (Z)',ePitch:'Pitch (Y)',eLinear:'Linear (INS)',eCpr:'CPR',eOffset:'Offset',eHome:'This zero = real value (° / mm)',eInvert:'Invert',eValue:'Value',eCprErr:'CPR must be a whole number, 1 or more',eNumErr:'Offset and zero value must be numbers',eZeroReply:'Zeroed: offset {0}, zero = {1}, now reads {2}',eHelp:'Pitch is measured from the vertical Z axis (needle parallel to the ground = 90°). Yaw rotates about the Z axis. Positive direction follows the formula (net = raw - offset, tick Invert to flip an axis). Linear: zero at the hard stop = -10 mm, depth 0 = skin surface, positive = deeper. In the drawing the needle tip points toward -y.',eSendV:'Send voltage back to the board (normally off — the firmware controls force by itself)',eTel:'Live from board',eForce:'Force',eVolt:'Voltage',eDac:'DAC',eDuty:'Duty',ePwm:'PWM',eRtt:'RTT',eRezero:'Board was reset — please Set Zero again',eIso:'Isometric',eTop:'Top (XY)',eSide:'Side (YZ)',simTitle:'Simulation',simExit:'Exit',simPerf:'Performance & Suggestions',simAngle:'Insert angle score',simTilt:'Tilt from perpendicular',simReset:'Reset attempt',simIdle:'Hold the needle perpendicular to the skin',simAligned:'Perpendicular – ready to insert',simIn:'Inserting…',simOk:'Success – needle in the pleural space',simFail:'Failed – needle hit the lung',simOff:'Encoder not streaming: connect it in Settings',simApi:'Cannot reach the backend (main.py :8000)',simSaved:'Result saved to History',simSaveErr:'Could not save the result',tbTitle:'Toolbar',tPointer:'Pointer',tOrbit:'Camera Orbit',tZoom:'Zoom',tNeedle:'Needle',tLayers:'Layers',tMeasure:'Measure',tZone:'Highlight',tUndo:'Undo',tRedo:'Redo',lSkin:'Skin',lRibs:'Ribs',lLungs:'Lungs',setTitle:'Settings',sSfx:'SFX On/Off',sFf:'Force Feedback',sDiff:'Difficulty',dEasy:'Easy',dMed:'Medium',dHard:'Hard',mPleura:'to pleura',mLung:'to lung',simNo3d:'3D view needs three.js (internet connection to cdnjs.cloudflare.com)',simOffSite:'Choose the puncture point in the 4th–6th intercostal space, anterior to the mid-axillary line (press Highlight to see the zone)',simWrongSite:'Failed – wrong site (use the 4th–6th intercostal space, anterior to the mid-axillary line)',simPickHint:'Pointer: click anywhere on the chest to choose the puncture point (press Highlight to see the correct zone \u2013 other points will fail)',rateLbl:'Success Rate',accLbl:'Session accuracy',simHist:'History & Analytics',spGood:'Steady',spPractice:'Needs practice',simLungLbl:'Avoid lung',simSpeedLbl:'Steady insertion speed',simFromLast:'from last attempt'},
+ th:{cSoon:'เร็วๆ นี้',aSub:'ประวัติและพัฒนาการของคุณจะถูกเก็บไว้ในบัญชีของคุณเอง',eNoWebSerial:'เบราว์เซอร์นี้อ่านบอร์ดผ่าน USB ไม่ได้ กรุณาใช้ Chrome หรือ Edge บนคอมพิวเตอร์ (เว็บต้องเป็น HTTPS หรือ localhost)',eWsOpenErr:'เปิดพอร์ตไม่ได้ (อาจมีโปรแกรมอื่นใช้อยู่)', eWsNoBytes:'เปิดพอร์ตได้แล้ว แต่บอร์ด "ไม่ได้ส่งข้อมูลมาเลย" ให้เช็ก: เฟิร์มแวร์กำลังรันอยู่ไหม (กด Reset บนบอร์ด), ใช้ UART ที่ต่อกับ ST-Link VCP หรือเปล่า, baud = 2000000', eWsBadFmt:'มีข้อมูลเข้ามา แต่รูปแบบไม่ตรง DATA;ts;enc1;enc2;enc3;force;volt;dac;duty;pwm (10 ฟิลด์) บรรทัดล่าสุดที่เห็น:', eWsGood:'กำลังรับข้อมูลจากบอร์ด:', eWsBytes:'ไบต์', eWsOkLines:'บรรทัดที่ใช้ได้',eWsLost:'การเชื่อมต่อ USB หลุด',simFfOn:'แรงสะท้อนกลับทำงาน',simFfNeed:'แรงสะท้อนกลับต้องเชื่อมต่อบอร์ดที่ Settings ก่อน',aEmail:'อีเมล',aLoginId:'อีเมลหรือชื่อผู้ใช้',aEmailErr:'กรุณากรอกอีเมลให้ถูกต้อง',aEmailTaken:'อีเมลนี้สมัครไว้แล้ว กรุณาเข้าสู่ระบบแทน',aUser:'ชื่อผู้ใช้ (ชื่อที่แสดง)',aPass:'รหัสผ่าน',aPass2:'ยืนยันรหัสผ่าน',aLogin:'เข้าสู่ระบบ',aReg:'สมัครสมาชิก',aToReg:'ยังไม่มีบัญชี? สมัครสมาชิก',aToLogin:'มีบัญชีแล้ว? เข้าสู่ระบบ',aLogout:'ออกจากระบบ',aAs:'เข้าสู่ระบบเป็น',aBad:'อีเมล/ชื่อผู้ใช้ หรือรหัสผ่านไม่ถูกต้อง',aTaken:'ชื่อผู้ใช้นี้ถูกใช้แล้ว กรุณาเลือกชื่ออื่น',aLocked:'ใส่รหัสผ่านผิดหลายครั้ง รอสักครู่แล้วลองใหม่',aUserErr:'ชื่อผู้ใช้ 3–32 ตัว ใช้ได้เฉพาะ a-z 0-9 _ . -',aPassErr:'รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร',aMismatch:'รหัสผ่านไม่ตรงกัน',aExpired:'หมดเวลาเข้าสู่ระบบ กรุณาเข้าสู่ระบบอีกครั้ง',aWait:'กำลังเชื่อมต่อ backend…',aBusy:'กรุณารอสักครู่…',home:'หน้าแรก',dash:'แดชบอร์ด',hist:'ประวัติ',mods:'โมดูล',sett:'การตั้งค่า',prof:'โปรไฟล์ผู้เรียน',soon:'ยังไม่เปิดให้ใช้งาน',
   dTitle:'เลือกโมดูลการฝึก',dSub:'เลือกหัตถการ แล้วกดปุ่ม “เริ่มโมดูล”',lvlMid:'ระดับกลาง',lvlAdv:'ระดับสูง',go:'เริ่มโมดูล →',
   d1a:'การระบายของเหลวในช่องเยื่อหุ้มปอด',d1b:'และการใส่ท่อระบายทรวงอก',d2a:'การเจาะดูดน้ำในช่องท้อง',d2b:'และการเตรียมผู้ป่วย',d3a:'การเจาะดูดน้ำในเยื่อหุ้มหัวใจ',d3b:'และการวางตำแหน่งเข็ม',
   crumb:'› ตั้งค่าการจำลอง',crumbT:'ตั้งค่าการจำลอง',cfg:'ตั้งค่าเคส',age:'อายุผู้ป่วย',ped:'เด็ก',adu:'ผู้ใหญ่',ger:'ผู้สูงอายุ',
@@ -652,7 +663,7 @@ const I18N = {
   kSucc:'อัตราผ่านเกณฑ์',kTime:'เวลาฝึกเฉลี่ย',kAcc:'ความแม่นยำโดยรวม',kLat:'คะแนนล่าสุด',past:'ประวัติการฝึก',thDate:'วันที่',thProc:'หัตถการ',
   thMode:'โหมดการฝึก',thScore:'คะแนน',thAct:'การดำเนินการ',demo:'ข้อมูลตัวอย่างสำหรับดูหน้าตาเท่านั้น',pass:'ผ่านเมื่อคะแนน ≥',noData:'ยังไม่มีข้อมูล',
   emptyRows:'ยังไม่มีประวัติการฝึก เมื่อฝึกเสร็จแล้วรายการจะแสดงที่นี่',week:'สัปดาห์',view:'ดู',viewT:'ยังไม่มีหน้ารายละเอียดของแต่ละครั้ง',mU:' นาที',sU:' วินาที',
-  sTitle:'การตั้งค่า',sTheme:'ธีมการแสดงผล',thSys:'ตามอุปกรณ์',thLight:'สว่าง',thDark:'มืด',thHint:'“ตามอุปกรณ์” คือใช้โหมดสว่างหรือมืดตามที่ตั้งไว้ในเครื่องของคุณ',sLang:'ภาษา',eTitle:'เอนโค้ดเดอร์และภาพกลไก',eHint:'ต้องเปิด FastAPI backend (main.py) ไว้ และพอร์ต Serial เปิดได้ทีละโปรแกรม ให้ปิด serial_bridge หรือ debugger ก่อนกดเชื่อมต่อ ให้กด Set Zero ตอนแนวเข็มขนานกับพื้น ค่าจะถูกบันทึกทันที ส่วน Slider ให้กด Set Zero ตอนแทงเข็มสุด',ePort:'พอร์ต',eNoBytes:'ไม่ได้รับข้อมูลอะไรเลยจากพอร์ตนี้ ตรวจว่าเป็นพอร์ตของ STM32 (ไม่ใช่ COM อื่น) baud เป็น 2000000 และเฟิร์มแวร์กำลังส่งข้อมูลอยู่',eBadLines:'ได้รับบรรทัดแล้วแต่อ่านไม่ออก (ต้องเป็น timestamp;enc1;enc2;enc3) บรรทัดล่าสุด:',eLost:'ข้อมูลหยุดมา ตรวจสายและบอร์ด',ePortPick:'เลือกพอร์ต',eNoPort:'ไม่พบพอร์ต Serial',ePortRefresh:'รีเฟรชรายชื่อพอร์ต',ePortNone:'เลือกพอร์ตก่อน',eConnect:'เชื่อมต่อ',eDisc:'ตัดการเชื่อมต่อ',eConnecting:'กำลังเชื่อมต่อ…',eOn:'เชื่อมต่อแล้ว',eStale:'เชื่อมต่อแล้ว แต่ยังไม่มีข้อมูล',eOff:'ยังไม่ได้เชื่อมต่อ',eApiErr:'เชื่อมต่อ backend ไม่ได้ (เปิด main.py ที่พอร์ต 8000 แล้วหรือยัง?)',eJoint:'ข้อต่อ',eEnc:'เอนโค้ดเดอร์',eAct:'การทำงาน',eLive:'ค่าสุทธิ (ดิบ)',eZero:'ตั้งศูนย์',eSave:'บันทึกค่าเอนโค้ดเดอร์',eSaved:'บันทึกค่าเอนโค้ดเดอร์แล้ว',eZeroed:'ตั้งศูนย์ที่',ePprErr:'PPR ต้องเป็นจำนวนเต็ม 1 ขึ้นไป',eYaw:'Yaw (Z)',ePitch:'Pitch (Y)',eSlider:'สไลเดอร์',eIso:'มุมเอียง',eTop:'มองจากบน (XY)',eSide:'มองจากข้าง (YZ)',simTitle:'หน้าจำลอง',simExit:'ออก',simPerf:'ผลการทำงานและคำแนะนำ',simAngle:'คะแนนมุมการแทง',simTilt:'เอียงจากแนวตั้งฉาก',simReset:'เริ่มใหม่',simIdle:'จัดเข็มให้ตั้งฉากกับผิวหนัง',simAligned:'ตั้งฉากแล้ว – เจาะได้',simIn:'กำลังเจาะ…',simOk:'สำเร็จ – เข็มเข้าช่องเยื่อหุ้มปอด',simFail:'ไม่สำเร็จ – เข็มโดนปอด',simOff:'ยังไม่มีสัญญาณเอนโค้ดเดอร์: ไปเชื่อมต่อที่ Settings',simApi:'เชื่อมต่อ backend ไม่ได้ (main.py :8000)',simSaved:'บันทึกผลลง History แล้ว',simSaveErr:'บันทึกผลไม่สำเร็จ',tbTitle:'แถบเครื่องมือ',tPointer:'ตัวชี้',tOrbit:'หมุนกล้อง',tZoom:'ซูม',tNeedle:'เข็ม',tLayers:'ชั้นกายวิภาค',tMeasure:'วัดระยะ',tZone:'ไฮไลต์',tUndo:'ย้อนกลับ',tRedo:'ทำซ้ำ',lSkin:'ผิวหนัง',lRibs:'ซี่โครง',lLungs:'ปอด',setTitle:'ตั้งค่า',sSfx:'เปิด/ปิดเสียง',sFf:'แรงสะท้อน',sDiff:'ความยาก',dEasy:'ง่าย',dMed:'ปานกลาง',dHard:'ยาก',mPleura:'ถึงเยื่อหุ้มปอด',mLung:'ถึงปอด',simNo3d:'ภาพ 3D ต้องโหลด three.js (ต้องต่ออินเทอร์เน็ตไปที่ cdnjs.cloudflare.com)',simOffSite:'เลือกจุดเจาะได้เฉพาะช่องซี่โครงที่ 4–6 ด้านหน้าเส้น mid-axillary line (กดปุ่มไฮไลต์เพื่อดูโซน)',simWrongSite:'ไม่สำเร็จ – ตำแหน่งเจาะผิด (ต้องเป็นช่องซี่โครงที่ 4–6 ด้านหน้าเส้น mid-axillary line)',simPickHint:'ตัวชี้: คลิกตรงไหนก็ได้ที่หน้าอกเพื่อเลือกจุดเจาะ (กดปุ่มไฮไลต์เพื่อดูโซนที่ถูกต้อง จุดอื่นจะไม่สำเร็จ)',rateLbl:'อัตราความสำเร็จ',accLbl:'ความแม่นยำในรอบนี้',simHist:'ประวัติและสถิติ',spGood:'สม่ำเสมอ',spPractice:'ต้องฝึกเพิ่ม',simLungLbl:'ไม่โดนปอด',simSpeedLbl:'ความเร็วการแทงสม่ำเสมอ',simFromLast:'จากครั้งก่อน'}
+  sTitle:'การตั้งค่า',sTheme:'ธีมการแสดงผล',thSys:'ตามอุปกรณ์',thLight:'สว่าง',thDark:'มืด',thHint:'“ตามอุปกรณ์” คือใช้โหมดสว่างหรือมืดตามที่ตั้งไว้ในเครื่องของคุณ',sLang:'ภาษา',eTitle:'เอนโค้ดเดอร์และภาพกลไก',eHint:'ต้องเปิด FastAPI backend (main.py) ไว้ และพอร์ต Serial (2,000,000 baud) เปิดได้ทีละโปรแกรม ให้ปิด serial_bridge หรือ debugger ก่อนกดเชื่อมต่อ ค่า Set Zero บันทึกทันที: จัดกลไกให้อยู่ท่าที่รู้ค่า ใส่ค่าของท่านั้นในชีวิตจริง (ศูนย์นี้ = กี่ องศา/มม.) แล้วกด ตั้งศูนย์ Linear ให้ดึงเข็มถอยสุดจนชน hard stop แล้วตั้งศูนย์ = -10 mm',ePort:'พอร์ต',eNoBytes:'ไม่ได้รับข้อมูลอะไรเลยจากพอร์ตนี้ ตรวจว่าเป็นพอร์ตของ STM32 (ไม่ใช่ COM อื่น) baud เป็น 2000000 และเฟิร์มแวร์กำลังส่งข้อมูลอยู่',eBadLines:'ได้รับบรรทัดแล้วแต่อ่านไม่ออก (ต้องเป็น DATA;ts;enc1;enc2;enc3;force_mN;volt_mV;dac;duty_x10;pwm) บรรทัดล่าสุด:',eLost:'ข้อมูลหยุดมา ตรวจสายและบอร์ด',ePortPick:'เลือกพอร์ต',eNoPort:'ไม่พบพอร์ต Serial',ePortRefresh:'รีเฟรชรายชื่อพอร์ต',ePortNone:'เลือกพอร์ตก่อน',eConnect:'เชื่อมต่อ',eDisc:'ตัดการเชื่อมต่อ',eConnecting:'กำลังเชื่อมต่อ…',eOn:'เชื่อมต่อแล้ว',eStale:'เชื่อมต่อแล้ว แต่ยังไม่มีข้อมูล',eOff:'ยังไม่ได้เชื่อมต่อ',eApiErr:'เชื่อมต่อ backend ไม่ได้ (เปิด main.py ที่พอร์ต 8000 แล้วหรือยัง?)',eJoint:'ข้อต่อ',eEnc:'เอนโค้ดเดอร์',eAct:'การทำงาน',eLive:'ค่าสุทธิ (ดิบ)',eZero:'ตั้งศูนย์',eSave:'บันทึกค่าเอนโค้ดเดอร์',eSaved:'บันทึกค่าเอนโค้ดเดอร์แล้ว',eZeroed:'ตั้งศูนย์ที่',eYaw:'Yaw (Z)',ePitch:'Pitch (Y)',eLinear:'Linear (INS)',eCpr:'CPR',eOffset:'Offset',eHome:'ศูนย์นี้ = กี่ องศา/มม. ในชีวิตจริง',eInvert:'กลับทิศ',eValue:'ค่า',eCprErr:'CPR ต้องเป็นจำนวนเต็ม 1 ขึ้นไป',eNumErr:'Offset และค่าศูนย์ต้องเป็นตัวเลข',eZeroReply:'ตั้งศูนย์แล้ว: offset {0}, ศูนย์ = {1}, ตอนนี้อ่านได้ {2}',eHelp:'Pitch วัดจากแกนดิ่ง Z (เข็มขนานพื้น = 90°) Yaw หมุนรอบแกน Z ทิศบวกเป็นไปตามสูตร (net = raw - offset ถ้าทิศกลับให้ติ๊ก กลับทิศ) Linear: ศูนย์ที่ hard stop = -10 mm, ความลึก 0 = ผิวหนัง, ค่าบวก = ลึกขึ้น ในภาพปลายเข็มชี้ไปทาง -y',eSendV:'ส่งแรงดันกลับบอร์ด (ปกติปิด — firmware คุมแรงเอง)',eTel:'ค่าสดจากบอร์ด',eForce:'แรง',eVolt:'แรงดัน',eDac:'DAC',eDuty:'Duty',ePwm:'PWM',eRtt:'RTT',eRezero:'บอร์ดรีเซ็ต — กรุณา Set Zero ใหม่',eIso:'มุมเอียง',eTop:'มองจากบน (XY)',eSide:'มองจากข้าง (YZ)',simTitle:'หน้าจำลอง',simExit:'ออก',simPerf:'ผลการทำงานและคำแนะนำ',simAngle:'คะแนนมุมการแทง',simTilt:'เอียงจากแนวตั้งฉาก',simReset:'เริ่มใหม่',simIdle:'จัดเข็มให้ตั้งฉากกับผิวหนัง',simAligned:'ตั้งฉากแล้ว – เจาะได้',simIn:'กำลังเจาะ…',simOk:'สำเร็จ – เข็มเข้าช่องเยื่อหุ้มปอด',simFail:'ไม่สำเร็จ – เข็มโดนปอด',simOff:'ยังไม่มีสัญญาณเอนโค้ดเดอร์: ไปเชื่อมต่อที่ Settings',simApi:'เชื่อมต่อ backend ไม่ได้ (main.py :8000)',simSaved:'บันทึกผลลง History แล้ว',simSaveErr:'บันทึกผลไม่สำเร็จ',tbTitle:'แถบเครื่องมือ',tPointer:'ตัวชี้',tOrbit:'หมุนกล้อง',tZoom:'ซูม',tNeedle:'เข็ม',tLayers:'ชั้นกายวิภาค',tMeasure:'วัดระยะ',tZone:'ไฮไลต์',tUndo:'ย้อนกลับ',tRedo:'ทำซ้ำ',lSkin:'ผิวหนัง',lRibs:'ซี่โครง',lLungs:'ปอด',setTitle:'ตั้งค่า',sSfx:'เปิด/ปิดเสียง',sFf:'แรงสะท้อน',sDiff:'ความยาก',dEasy:'ง่าย',dMed:'ปานกลาง',dHard:'ยาก',mPleura:'ถึงเยื่อหุ้มปอด',mLung:'ถึงปอด',simNo3d:'ภาพ 3D ต้องโหลด three.js (ต้องต่ออินเทอร์เน็ตไปที่ cdnjs.cloudflare.com)',simOffSite:'เลือกจุดเจาะได้เฉพาะช่องซี่โครงที่ 4–6 ด้านหน้าเส้น mid-axillary line (กดปุ่มไฮไลต์เพื่อดูโซน)',simWrongSite:'ไม่สำเร็จ – ตำแหน่งเจาะผิด (ต้องเป็นช่องซี่โครงที่ 4–6 ด้านหน้าเส้น mid-axillary line)',simPickHint:'ตัวชี้: คลิกตรงไหนก็ได้ที่หน้าอกเพื่อเลือกจุดเจาะ (กดปุ่มไฮไลต์เพื่อดูโซนที่ถูกต้อง จุดอื่นจะไม่สำเร็จ)',rateLbl:'อัตราความสำเร็จ',accLbl:'ความแม่นยำในรอบนี้',simHist:'ประวัติและสถิติ',spGood:'สม่ำเสมอ',spPractice:'ต้องฝึกเพิ่ม',simLungLbl:'ไม่โดนปอด',simSpeedLbl:'ความเร็วการแทงสม่ำเสมอ',simFromLast:'จากครั้งก่อน'}
 };
 Object.assign(I18N.en, {
   emerHint: `Emergency / Trauma is available in Hard difficulty only`,
@@ -785,16 +796,20 @@ applyTheme(); applyLang(); syncSettings();
 
 // ---- Settings: encoder config + live values + 3D mechanism (needs FastAPI main.py on :8000) ----
 const ENC_IDS = ['Enc_1', 'Enc_2', 'Enc_3'];
-const ENC_JOINTS = [['Joint_YAW', 'eYaw'], ['Joint_PITCH', 'ePitch'], ['Slider_MOTOR', 'eSlider']];
-const MECH = {rail: 0.06};   // เมตร: ความยาวรางที่วาด (เข็มกดได้ 50 mm + ระยะฟรีก่อนแตะผิว 10 mm) | ระยะเข็มมาจากสูตรพูลเลย์ z = 3CD/400 ใน HapticModel
+const ENC_JOINTS = [['Joint_YAW', 'eYaw'], ['Joint_PITCH', 'ePitch'], ['Linear_INS', 'eLinear']];   // ตรงกับ reference (encoder_debugger.py); ไม่มี Slider_MOTOR/ppr แล้ว
+const encUnit = k => HapticModel.JOINT_UNITS[k] === 'mm' ? 'mm' : '°';
 let encPorts = [], encPortSig = '', encPortsTimer = null, encPortsBusy = false;
 let encState = null, encTimer = null, encBusy = false, encFormReady = false, encMsgTimer = null;
 
 $('encRows').innerHTML = ENC_JOINTS.map(([k, label]) =>
   `<tr><td data-i18n="${label}"></td>` +
   `<td><select id="enc_${k}">${ENC_IDS.map(e => `<option>${e}</option>`).join('')}</select></td>` +
-  `<td><input type="text" inputmode="numeric" id="ppr_${k}" size="6"></td>` +
+  `<td><input type="text" inputmode="numeric" id="cpr_${k}" size="5" class="num"></td>` +
+  `<td><input type="text" inputmode="numeric" id="off_${k}" size="6" class="num"></td>` +
+  `<td><input type="text" inputmode="decimal" id="home_${k}" size="6" class="num"> ${encUnit(k)}</td>` +
+  `<td><input type="checkbox" id="inv_${k}"></td>` +
   `<td><button type="button" class="mini" data-zero="${k}" data-i18n="eZero"></button></td>` +
+  `<td class="mono" id="val_${k}">&ndash;</td>` +
   `<td class="mono" id="live_${k}">&ndash;</td></tr>`).join('');
 applyLang();
 
@@ -831,19 +846,55 @@ async function encApi(path, method, body){
 }
 function encForm(){
   const o = {};
-  ENC_JOINTS.forEach(([k]) => { o[k] = {encoder_id: $('enc_' + k).value, ppr: Number($('ppr_' + k).value)}; });
+  ENC_JOINTS.forEach(([k]) => {
+    o[k] = {encoder_id: $('enc_' + k).value, cpr: Number($('cpr_' + k).value), offset: Number($('off_' + k).value),
+            home_val: Number($('home_' + k).value), invert: $('inv_' + k).checked};
+  });
   return o;
+}
+function encFillForm(cfg){    // เติมฟอร์มจาก config ของเซิร์ฟเวอร์ (ครั้งแรก หรือหลัง Set Zero ที่เปลี่ยน offset)
+  ENC_JOINTS.forEach(([k]) => {
+    const c = cfg[k]; if (!c) return;
+    $('enc_' + k).value = c.encoder_id; $('cpr_' + k).value = c.cpr; $('off_' + k).value = c.offset;
+    $('home_' + k).value = c.home_val; $('inv_' + k).checked = !!c.invert;
+  });
 }
 async function encSave(){
   const body = encForm();
-  for (const k in body) if (!Number.isInteger(body[k].ppr) || body[k].ppr < 1) { encMsg(t('ePprErr'), 'bad'); return false; }
+  for (const k in body) {
+    if (!Number.isInteger(body[k].cpr) || body[k].cpr < 1) { encMsg(t('eCprErr'), 'bad'); return false; }
+    if (!Number.isInteger(body[k].offset) || !Number.isFinite(body[k].home_val)) { encMsg(t('eNumErr'), 'bad'); return false; }
+  }
   try { await encApi('/encoder/config', 'PUT', body); encMsg(t('eSaved'), 'ok'); if (ws.running) hapticSyncConfig().catch(() => {}); return true; }
   catch (e) { encMsg(e.message, 'bad'); return false; }
 }
+// Set Zero: ผู้ใช้บอกว่า "ท่านี้ = กี่ องศา/มม. จริง" (home_val) แล้ว offset = raw - homeCounts(home_val)  (สูตรเดียวกับ reference)
+// - โหมดเซิร์ฟเวอร์อ่านพอร์ต: POST /encoder/zero/{joint} {home_val} เซิร์ฟเวอร์คำนวณ offset เอง ตอบ {offset, home_val, value}
+// - โหมดเบราว์เซอร์อ่านพอร์ต (Web Serial): raw ล่าสุดอยู่ในเบราว์เซอร์ จึงคำนวณ offset ในเครื่องด้วย HapticModel.homeCounts/offsetForZero
+//   แล้ว PUT /encoder/config ซิงก์ค่ากลับ (POST zero ก่อนเพื่อให้เซิร์ฟเวอร์ล้าง needs_rezero และเก็บ home_val; PUT ทีหลังทับ offset ด้วย raw สดของเบราว์เซอร์)
 async function encZero(k){
-  if (!(await encSave())) return;          // ให้ backend ใช้เอนโค้ดเดอร์ที่เลือกอยู่ก่อนค่อยตั้งศูนย์
-  try { const r = await encApi('/encoder/zero/' + k, 'POST'); encMsg(t('eZeroed') + ' ' + r.offset, 'ok'); if (ws.running) hapticSyncConfig().catch(() => {}); }
-  catch (e) { encMsg(e.message, 'bad'); }
+  if (!(await encSave())) return;          // ให้ backend ใช้เอนโค้ดเดอร์/cpr/invert ที่เลือกอยู่ก่อนค่อยตั้งศูนย์
+  const hv = Number($('home_' + k).value), cpr = Number($('cpr_' + k).value), inv = $('inv_' + k).checked;
+  try {
+    let r = await encApi('/encoder/zero/' + k, 'POST', {home_val: hv});
+    if (ws.running && ws.latest) {
+      const raw = ws.latest[$('enc_' + k).value.toLowerCase().replace('_', '')];
+      if (Number.isFinite(raw)) {
+        const off = HapticModel.offsetForZero(raw, HapticModel.homeCounts(k, hv, cpr), inv);
+        if (off !== r.offset) {
+          const body = encForm(); body[k].offset = off;
+          await encApi('/encoder/config', 'PUT', body);
+          r = {...r, offset: off, value: HapticModel.jointValue(k, raw, off, cpr, inv)};
+        }
+      }
+    }
+    const val = Number(r.value);
+    encMsg(tfmt('eZeroReply', r.offset, (r.home_val !== undefined ? r.home_val : hv) + ' ' + encUnit(k), (Number.isFinite(val) ? val.toFixed(2) : '?') + ' ' + encUnit(k)), 'ok');
+    ws.zeroed.add(k);
+    encFormReady = false;                      // โหลด offset ใหม่ลงฟอร์มตอน poll ถัดไป
+    if (ws.running) hapticSyncConfig().catch(() => {});
+    encPoll();
+  } catch (e) { encMsg(e.message, 'bad'); }
 }
 document.querySelectorAll('[data-zero]').forEach(b => b.addEventListener('click', () => encZero(b.dataset.zero)));
 $('encSave').addEventListener('click', encSave);
@@ -858,21 +909,26 @@ $('encConn').addEventListener('click', async () => {
   encPoll();
 });
 
-// ---- Web Serial: เบราว์เซอร์ของผู้ใช้อ่านบอร์ด (timestamp;enc1;enc2;enc3 @2000000) แล้วส่ง ~20 ครั้ง/วินาทีขึ้นเซิร์ฟเวอร์ตามบัญชี ----
-const WS_BAUD = 2000000, WS_SEND_MS = 50;
+// ---- Web Serial: เบราว์เซอร์ของผู้ใช้อ่านบอร์ด (DATA;ts;e1;e2;e3;force_mN;volt_mV;dac;duty_x10;pwm @2000000) ถอดรหัสเต็มความเร็ว
+// แล้วส่งขึ้นเซิร์ฟเวอร์ตามบัญชีที่ลดอัตราเหลือ ~20 ครั้ง/วินาที (WS_SEND_MS) | ตัวแปลงบรรทัดอยู่ใน /static/serial_parser.js (ทดสอบด้วย node) ----
+const WS_BAUD = SerialParser.BAUD_RATE, WS_SEND_MS = 50, WS_PING_MS = 20;   // baud ค่าเดียว (2,000,000) | PING 50 Hz
 const wsSupported = 'serial' in navigator;
-const ws = {running: false, port: null, reader: null, done: null, latest: null, latestAt: 0, dirty: false, sending: false, timer: null, bad: 0, lastRaw: '', bytes: 0, ok: 0};
-const WS_INT = /^\s*[+-]?\d+\s*$/;
+const ws = {running: false, port: null, reader: null, done: null, latest: null, latestAt: 0, dirty: false, sending: false, timer: null, bad: 0, lastRaw: '', bytes: 0, ok: 0,
+  tel: null, rtt: null, pingTimer: null, det: new SerialParser.BoardResetDetector(), boardResets: 0, needsRezero: false, zeroed: new Set()};
 
-// ---- แรงสะท้อนกลับ (Trig Protocol 3: แรงดัน V 0-3.3): คำนวณในเบราว์เซอร์ แล้วเขียนกลับบอร์ดทันทีที่อ่านตัวอย่างได้ ไม่ผ่านเซิร์ฟเวอร์ ----
-// เส้นทางสั้นที่สุด: อ่านบรรทัด -> HapticModel.processEncoder -> writer.write (ไม่มี fetch/timer คั่น)
+// ---- แรงสะท้อนกลับ Trig Protocol 3 (แรงดัน V 0-3.3): ปกติ "ปิด" เพราะ firmware คุมแรงเองจาก enc1 (MIGRATION_SPEC §6.7, §11.6) ----
+// เปิดได้ที่ Settings (เก็บใน localStorage 'sim.sendV'); ปิดอยู่ = ไม่เขียนคำสั่งแรงดันลงพอร์ตเลย (PING ยังส่งได้)
 // ถ้าบอร์ดรับช้ากว่าสตรีม จะไม่สะสมคิว: เก็บเฉพาะคำสั่งล่าสุด (คำสั่งเก่าที่ยังไม่ได้ส่งถูกทิ้ง)
+let hapticSendV = false;
+try { hapticSendV = localStorage.getItem('sim.sendV') === '1'; } catch (e) {}
 const haptic = {model: new HapticModel(), active: false, writer: null, writing: false, pending: null, last: null, sent: 0, lastSent: 0, hz: 0};
 const hapticEnc = new TextEncoder();
+haptic.model.send_v = hapticSendV;   // processEncoder คืน null เมื่อปิด (ยังคำนวณ touch/ปอด/x_max ในโมเดลต่อ)
 setInterval(() => { haptic.hz = haptic.sent - haptic.lastSent; haptic.lastSent = haptic.sent; }, 1000);
 function hapticStep(ts, e1, e2, e3){
   let cmd;
   try { cmd = haptic.model.processEncoder(ts, e1, e2, e3); } catch (e) { return; }
+  if (cmd === null || !hapticSendV) return;      // Trig3 ปิด: โมเดลทำงานต่อแต่ห้ามเขียนแรงดันลงพอร์ต
   haptic.pending = cmd;
   if (!haptic.writing) hapticFlush();
 }
@@ -889,7 +945,7 @@ async function hapticFlush(){
   } catch (e) { haptic.active = false; haptic.pending = null; }
   haptic.writing = false;
 }
-function hapticRelease(){    // หยุดแรง: V=0 (ส่งเฉพาะเมื่อเคยส่งคำสั่งแรงไปแล้ว)
+function hapticRelease(){    // หยุดแรง: V=0 (ส่งเฉพาะเมื่อเคยส่งคำสั่งแรงไปแล้ว ในรอบนี้ — ถ้า Trig3 ปิดมาตลอด last=null จึงไม่เขียนอะไร)
   if (!haptic.writer || haptic.last === null || haptic.last === HapticModel.RELEASE_COMMAND) return;
   haptic.pending = HapticModel.RELEASE_COMMAND;
   if (!haptic.writing) hapticFlush();
@@ -911,28 +967,39 @@ async function hapticShutdown(){   // ก่อนปิดพอร์ต: ป�
   } catch (e) {}
   haptic.writer = null; haptic.pending = null; haptic.last = null;
 }
-async function hapticSyncConfig(){   // ให้โมเดลในเบราว์เซอร์ใช้ PPR/offset/ช่อง เดียวกับที่บันทึกในหน้า Settings
+async function hapticSyncConfig(){   // ให้โมเดลในเบราว์เซอร์ใช้ cpr/offset/home_val/invert/ช่อง เดียวกับที่บันทึกในหน้า Settings
   const st = await encApi('/encoder/state');
   haptic.model.applyEncoderConfig(st.config);
 }
 function wsHandleLine(line){
   line = line.trim();
   if (!line) return;
-  if (line.startsWith('PONG;')) return;                 // เฟิร์มแวร์ตอบ PING (วัด latency) ไม่ใช่ข้อมูลเอนโค้ดเดอร์
-  if (line.startsWith('DATA;')) line = line.slice(5);   // เฟิร์มแวร์ส่ง DATA;ts;enc1;enc2;enc3;force;... ตัดคำนำหน้าแล้วอ่าน 4 ฟิลด์แรก
-  const f = line.split(';');
-  if (f.length >= 4 && f.slice(0, 4).every(x => WS_INT.test(x))) {      // ฟิลด์ที่ 5 เป็นต้นไปข้าม (เหมือน EncoderStreamReader.parse_line)
-    const [timestamp, enc1, enc2, enc3] = f.slice(0, 4).map(Number);
-    ws.latest = {timestamp, enc1, enc2, enc3}; ws.ok++; ws.dirty = true; ws.latestAt = performance.now();
-    if (haptic.active) hapticStep(timestamp, enc1, enc2, enc3);
-  } else { ws.bad++; ws.lastRaw = line.slice(0, 80); }
+  if (line.charCodeAt(0) === 80 /* 'P' */) {              // PONG;<sent_us>;<tick> -> RTT = (ตอนนี้ - sent_us) / 1000 ms
+    const pg = SerialParser.parsePongLine(line);
+    if (pg) { ws.rtt = (performance.now() * 1000 - pg.sent_us) / 1000; return; }
+  }
+  const d = SerialParser.parseDataLine(line);              // DATA 10 ฟิลด์ หรือ 4 ฟิลด์แบบเก่า; ขาด/ขยะ -> null
+  if (!d) { ws.bad++; ws.lastRaw = line.slice(0, 80); return; }
+  ws.latest = {timestamp: d.ts, enc1: d.enc1, enc2: d.enc2, enc3: d.enc3}; ws.ok++; ws.dirty = true; ws.latestAt = performance.now();
+  if (!d.legacy) ws.tel = {ts: d.ts, force_N: d.force_N, voltage_V: d.voltage_V, dac_raw: d.dac_raw, duty_pct: d.duty_pct, pwm_raw: d.pwm_raw};
+  if (ws.det.feed(d.ts)) {                                  // ts ถอยหลัง > 1000 ms = บอร์ดรีเซ็ต: encoder นับ 0 ใหม่ ค่า offset เดิมใช้ไม่ได้
+    ws.boardResets = ws.det.resets; ws.needsRezero = true; ws.zeroed.clear(); rezeroRender();
+  }
+  if (haptic.active) hapticStep(d.ts, d.enc1, d.enc2, d.enc3);
 }
 async function wsSend(){
   if (ws.sending || !ws.dirty || !ws.latest || !authToken) return;
   ws.sending = true; ws.dirty = false;
-  try { await encApi('/encoder/ingest', 'POST', {...ws.latest, bad_lines: ws.bad, last_raw: ws.lastRaw || null}); }
+  const T = ws.tel || {};
+  try { await encApi('/encoder/ingest', 'POST', {...ws.latest, ts: ws.latest.timestamp, force_N: T.force_N, voltage_V: T.voltage_V, dac_raw: T.dac_raw,
+    duty_pct: T.duty_pct, pwm_raw: T.pwm_raw, rtt_ms: ws.rtt === null ? undefined : ws.rtt, board_resets: ws.boardResets, bad_lines: ws.bad, last_raw: ws.lastRaw || null}); }
   catch (e) { /* 401: encApi เรียก authExpired ซึ่งตัดการเชื่อมต่อแล้ว; อย่างอื่นรอรอบหน้า */ }
   ws.sending = false;
+}
+function wsPing(){     // PING;<t_us> ~50 Hz ผ่าน writer เดียวกับแรงสะท้อน (stream คิวการเขียนตามลำดับให้เอง) | ข้ามรอบถ้าพอร์ตเขียนไม่ทัน (desiredSize <= 0)
+  const w = haptic.writer;
+  if (!w || (w.desiredSize !== null && w.desiredSize <= 0)) return;
+  w.write(hapticEnc.encode('PING;' + Math.round(performance.now() * 1000) + '\n')).catch(() => {});
 }
 async function wsReadLoop(reader){
   const dec = new TextDecoder();
@@ -950,7 +1017,7 @@ async function wsReadLoop(reader){
         if (first) { first = false; continue; }       // บรรทัดแรกหลังเปิดพอร์ตมักขาดครึ่งๆ กลางๆ ข้ามไป
         wsHandleLine(line);
       }
-      if (buf.length > 4096) buf = '';
+      buf = SerialParser.trimBuffer(buf);          // บัฟเฟอร์โตเกิน (ไม่มีตัวคั่นบรรทัด): เก็บข้อมูลหลัง newline ล่าสุด ไม่ทิ้งทั้งหมด
     }
   } catch (e) { if (ws.running) { encMsg(t('eWsLost'), 'bad'); } }   // สายหลุด/ถอดบอร์ด
   finally { await wsCleanup(); }
@@ -959,19 +1026,21 @@ async function wsConnect(){
   if (!wsSupported) throw new Error(t('eNoWebSerial'));
   const port = await navigator.serial.requestPort();        // ต้องมาจากการกดปุ่ม: เบราว์เซอร์เปิดหน้าต่างให้เลือกพอร์ต
   await port.open({baudRate: WS_BAUD});
-  Object.assign(ws, {running: true, port, latest: null, dirty: false, bad: 0, lastRaw: '', bytes: 0, ok: 0});
+  Object.assign(ws, {running: true, port, latest: null, dirty: false, bad: 0, lastRaw: '', bytes: 0, ok: 0, tel: null, rtt: null, boardResets: 0, needsRezero: false});
+  ws.det.reset(); ws.zeroed.clear();
   ws.reader = port.readable.getReader();
   haptic.writer = port.writable ? port.writable.getWriter() : null;
   haptic.pending = null; haptic.last = null;
   try { await hapticSyncConfig(); } catch (e) {}      // ไม่ได้ก็ใช้ค่าตั้งต้น (ตรงกับค่าตั้งต้นของเซิร์ฟเวอร์)
   ws.timer = setInterval(wsSend, WS_SEND_MS);
+  ws.pingTimer = setInterval(wsPing, WS_PING_MS);
   ws.done = wsReadLoop(ws.reader);
   hapticUpdate();
 }
 async function wsCleanup(){
   const port = ws.port, reader = ws.reader, was = !!port;
-  clearInterval(ws.timer);
-  Object.assign(ws, {running: false, port: null, reader: null, timer: null, dirty: false});
+  clearInterval(ws.timer); clearInterval(ws.pingTimer);
+  Object.assign(ws, {running: false, port: null, reader: null, timer: null, pingTimer: null, dirty: false});
   try { if (reader) { await reader.cancel().catch(() => {}); reader.releaseLock(); } } catch (e) {}
   await hapticShutdown();
   try { if (port) await port.close(); } catch (e) {}
@@ -1003,10 +1072,11 @@ async function encPoll(){
   encBusy = true;
   try {
     encState = await encApi('/encoder/state');
-    if (!encFormReady) {                    // เติมฟอร์มครั้งแรกเท่านั้น กันค่าที่กำลังพิมพ์ถูกทับ
-      ENC_JOINTS.forEach(([k]) => { $('enc_' + k).value = encState.config[k].encoder_id; $('ppr_' + k).value = encState.config[k].ppr; });
+    if (!encFormReady) {                    // เติมฟอร์มครั้งแรก (และหลัง Set Zero) เท่านั้น กันค่าที่กำลังพิมพ์ถูกทับ
+      encFillForm(encState.config);
       encFormReady = true;
     }
+    if (ws.needsRezero && ws.zeroed.size && encState.needs_rezero === false) { ws.needsRezero = false; ws.zeroed.clear(); ws.det.clear(); }   // เซิร์ฟเวอร์ยืนยันว่า Set Zero ครบแล้ว
   } catch (e) { encState = null; }
   encBusy = false;
   encRender();
@@ -1053,10 +1123,12 @@ function encRender(){
   const dot = $('encDot'), st = $('encStatus'), btn = $('encConn');
   if (!encState) {
     dot.className = 'dotc bad'; st.textContent = t('eApiErr'); btn.textContent = t('eConnect');
-    ENC_JOINTS.forEach(([k]) => { $('live_' + k).textContent = '–'; });
+    ENC_JOINTS.forEach(([k]) => { $('live_' + k).textContent = '–'; $('val_' + k).textContent = '–'; });
+    telRender(); rezeroRender();
     return;
   }
   wsRenderUi();
+  rezeroRender();
   const live = encState.connected && encState.age_ms !== null && encState.age_ms < 1500;
   dot.className = 'dotc ' + (live ? 'ok' : 'warn');
   st.textContent = (encState.connected ? (live ? t('eOn') + ' ' + encState.port : t('eStale')) : t('eOff')) + (encState.error ? ' – ' + encState.error : '');
@@ -1075,52 +1147,84 @@ function encRender(){
       : t('eWsGood') + ' ' + ws.bytes + ' ' + t('eWsBytes') + ', ' + ws.ok + ' ' + t('eWsOkLines');
   }
 
-  const rad = {}, netCounts = {};
+  const val = {};
   ENC_JOINTS.forEach(([k]) => {
+    const c = encState.config[k], num = (id, d) => { const n = Number($(id).value); return $(id).value.trim() !== '' && Number.isFinite(n) ? n : d; };
     const raw = encState.raw[$('enc_' + k).value] || 0;
-    const net = raw - encState.config[k].offset;
-    const ppr = Number($('ppr_' + k).value) >= 1 ? Number($('ppr_' + k).value) : encState.config[k].ppr;
-    rad[k] = net / ppr * 2 * Math.PI;
-    netCounts[k] = net;
+    const off = num('off_' + k, c.offset), cpr = num('cpr_' + k, c.cpr) >= 1 ? num('cpr_' + k, c.cpr) : c.cpr, inv = $('inv_' + k).checked;
+    val[k] = HapticModel.jointValue(k, raw, off, cpr, inv);          // องศา (yaw/pitch) หรือ มม. (linear) ตามสูตร reference
+    const net = (raw - off) * (inv ? -1 : 1);
+    $('val_' + k).textContent = val[k].toFixed(2) + ' ' + encUnit(k);
     $('live_' + k).textContent = `${net} (${raw})`;
   });
+  telRender();
   if ($('view-settings').hidden) return;
-  const m = mechPoints(rad.Joint_YAW, rad.Joint_PITCH, haptic.model.needleTravelMm(netCounts.Slider_MOTOR + haptic.model.sliderFullCounts()));   // Slider ตั้งศูนย์ตอนแทงเข็มสุด: บวก counts ของระยะแทงสุด   // ระยะเข็ม z (mm) = 3CD/400 เหมือนโมเดลแรง
+  const m = mechPoints(val.Joint_YAW * Math.PI / 180, val.Joint_PITCH * Math.PI / 180, val.Linear_INS);
   VIEWS.forEach(v => drawView(v, m));
 }
+function telRender(){      // force/voltage/dac/duty/pwm + RTT สด: โหมดเบราว์เซอร์ใช้ค่าจากพอร์ตโดยตรง ไม่งั้นใช้ค่าจาก state เซิร์ฟเวอร์
+  const el = $('encTel'); if (!el) return;
+  const S = encState || {}, T = ws.running ? (ws.tel || {}) : S, rtt = ws.running ? ws.rtt : S.rtt_ms;
+  const f = (v, d, u) => v === undefined || v === null || !Number.isFinite(Number(v)) ? '–' : Number(v).toFixed(d) + (u ? ' ' + u : '');
+  el.innerHTML = `<span>${t('eTel')}:</span><span>${t('eForce')} <b>${f(T.force_N, 3, 'N')}</b></span><span>${t('eVolt')} <b>${f(T.voltage_V, 3, 'V')}</b></span>` +
+    `<span>${t('eDac')} <b>${f(T.dac_raw, 0)}</b></span><span>${t('eDuty')} <b>${f(T.duty_pct, 1, '%')}</b></span><span>${t('ePwm')} <b>${f(T.pwm_raw, 0)}</b></span>` +
+    `<span>${t('eRtt')} <b>${f(rtt, 2, 'ms')}</b></span>`;
+}
+// ---- แถบเตือน "บอร์ดรีเซ็ต — กรุณา Set Zero ใหม่" (Settings + Simulation): ขึ้นเมื่อเบราว์เซอร์ตรวจ ts ถอยหลัง (ws.needsRezero)
+// หรือเซิร์ฟเวอร์รายงาน needs_rezero (ตรวจเอง/config เก่าที่ migrate มา) | หายเมื่อ Set Zero ครบ 3 ข้อต่อ และ state ยืนยัน needs_rezero=false ----
+let rezeroSrv = false;
+function rezeroRender(){
+  const on = ws.needsRezero || rezeroSrv || !!(encState && encState.needs_rezero);
+  ['encRezero', 'simRezero'].forEach(id => { const el = $(id); if (el) { el.hidden = !on; el.textContent = on ? t('eRezero') : ''; } });
+}
+async function rezeroFetch(){      // หน้า Simulation ไม่มี poll /encoder/state: ถามเป็นครั้งคราวเพื่อรู้ needs_rezero จากเซิร์ฟเวอร์
+  if (!authToken) return;
+  try { const st = await encApi('/encoder/state'); rezeroSrv = !!st.needs_rezero; if (ws.needsRezero && ws.zeroed.size && st.needs_rezero === false) { ws.needsRezero = false; ws.zeroed.clear(); ws.det.clear(); } } catch (e) {}
+  rezeroRender();
+}
+$('encSendV').checked = hapticSendV;
+$('encSendV').addEventListener('change', e => {      // Trig3 (แรงดันกลับบอร์ด) ปกติปิด: เก็บใน localStorage
+  hapticSendV = e.target.checked; haptic.model.send_v = hapticSendV;
+  try { localStorage.setItem('sim.sendV', hapticSendV ? '1' : '0'); } catch (x) {}
+  if (!hapticSendV) hapticRelease();                 // เคยส่งแรงไปแล้ว -> ปล่อย V=0 ครั้งเดียว (ถ้าไม่เคยส่ง last=null จึงไม่เขียนอะไร)
+});
 
-// ---- 3D mechanism (พอร์ตจาก calculate_kinematics / get_transform ใน encoder_debugger.py) ----
-// ท่าเริ่มต้นของเข็ม (encoder yaw = 0, pitch = 0): เข็มนอนระดับพื้นตามแกน Y ปลายเข็มชี้เข้าหาผู้ป่วย ตูดเข็มหันออกนอกตัว
-// ค่านี้บวกเข้ากับ yaw ของเอนโค้ดเดอร์ทั้งในฉาก 3D (หน้า Simulation) และภาพกลไกหน้า Settings เพื่อให้เข็มสองหน้านี้ชี้ทิศเดียวกัน
-// +90 = ชี้ +Y (ตูดเข็มออกทางขวาของผู้ป่วย), -90 = กลับด้าน, 0 = แนวเดิม (ชี้ +X)
-const SIM_YAW_OFFSET_DEG = 90;
-// true = ภาพกลไกหน้า Settings ตรึงจุดแตะผิว (ที่ระยะ free_before บนแกนเข็ม) ไว้กลางภาพ แล้วให้ yaw/pitch หมุนกลไกรอบจุดนั้น
-// ส่วนจุดแดง (เข็ม) เลื่อนไป-กลับตามแกนเข็มผ่านจุดนั้นตามความลึก เหมือนเข็มในซิมที่ผ่านจุดเจาะ S เสมอ
-// (pitch บวก = ปลายเข็มชี้ขึ้น ตัวเข็มด้านท้ายแกว่งลง) | false = หมุนรอบฐานแบบเดิม
+// ---- 3D mechanism (พอร์ตจาก calculate_kinematics / get_transform ใน encoder_debugger.py ผ่าน HapticModel.getTransform / needleTip) ----
+// เรขาคณิตตาม reference: pitch รอบ y แล้ว yaw รอบ z, จุดหมุน pivot (0,0,L_OFFSET=0.01 m), ปลายเข็ม (0,0,L_OFFSET + x) โดย x = linear mm ตรงๆ
+// (ความลึก 0 = ผิวหนัง, Linear ตั้ง home_val = -10 mm ที่ hard stop จึงไม่มี free_before) | ไม่มี SIM_YAW_OFFSET_DEG แล้ว
+// ปลายเข็มในภาพ Settings: ที่ท่าอ้างอิง (yaw 0, pitch 90° = เข็มขนานพื้น) เวกเตอร์ในเฟรม reference ชี้ +x; ภาพนี้หมุนเฟรมรอบ z ด้วย SET_VIEW_ROT_Z = -90°
+// เป็น "การหมุนเฟรมแสดงผล" ค่าเดียว (ไม่บวกเข้า yaw ของข้อต่อ) ทำให้ปลายเข็มชี้ -y ตามที่กำหนด — mechTipDir() ตรวจให้ (ดูท้ายส่วนนี้)
+const SET_VIEW_ROT_Z = -Math.PI / 2;
+// true = ภาพกลไกหน้า Settings ตรึงจุดผิวหนัง (x = 0 บนแกนเข็ม = pivot) ไว้กลางภาพ แล้วให้ yaw/pitch หมุนกลไกรอบจุดนั้น | false = หมุนรอบฐาน
 const SET_PIVOT_AT_SKIN = true;
 const VIEWS = [{id: 'v3d0', elev: 25, azim: 45}, {id: 'v3d1', elev: 90, azim: -90}, {id: 'v3d2', elev: 0, azim: 0}];
-function tf(pts, ty, tp){
-  const cy = Math.cos(ty), sy = Math.sin(ty), cp = Math.cos(tp), sp = Math.sin(tp);
-  return pts.map(([x, y, z]) => { const x1 = x * cp + z * sp, z1 = -x * sp + z * cp; return [x1 * cy - y * sy, x1 * sy + y * cy, z1]; });
+function setViewRot(pts){      // หมุนเฟรมแสดงผลรอบ z (ดู SET_VIEW_ROT_Z)
+  const c = Math.cos(SET_VIEW_ROT_Z), s = Math.sin(SET_VIEW_ROT_Z);
+  return pts.map(([x, y, z]) => [x * c - y * s, x * s + y * c, z]);
 }
-function mechPoints(thY, thP, zMm){   // zMm = ระยะเข็ม z จากตำแหน่งถอยสุด (mm) = 3CD/400
-  const D = haptic.model.pulley_pd_mm / 1000, r = D / 2, zs = haptic.model.free_before;   // เมตร: เส้นผ่านศูนย์กลางพูลเลย์, รัศมี, ระยะฟรี (จุดแตะผิว)
-  const z = Math.max(0, Math.min(MECH.rail, zMm / 1000));
-  const pulley = [];   // วงกลมพูลเลย์ในระนาบ pitch สัมผัสแกนเข็มที่ z = 0
-  for (let i = 0; i <= 24; i++) { const a = 2 * Math.PI * i / 24; pulley.push([-r + r * Math.cos(a), 0, r * Math.sin(a)]); }
-  const off = SIM_YAW_OFFSET_DEG * Math.PI / 180;
-  const T = pts => tf(pts.map(([x, y, zz]) => [zz, y, -x]), thY + off, -thP);   // ศูนย์ = แกนเข็มขนานพื้น (ชี้ตาม SIM_YAW_OFFSET_DEG เหมือนซิม), pitch บวก = เงยขึ้น
-  const m = {base: [[0, 0, -0.01], [0, 0, 0]], pulley: T(pulley), rail: T([[0, 0, 0], [0, 0, MECH.rail]]),
-             belt: T([[0, 0, 0], [0, 0, z]]), skin: T([[-0.012, 0, zs], [0.012, 0, zs]]), tip: T([[0, 0, z]])[0],
-             center: [0.03 * Math.cos(off), 0.03 * Math.sin(off), 0]};
+function mechPoints(yawRad, pitchRad, linMm){    // linMm = ตำแหน่งเข็ม/ความลึก x (mm) จาก Linear_INS
+  const L = HapticModel.L_OFFSET_M, pivot = [0, 0, L];
+  const T = pts => setViewRot(HapticModel.getTransform(pts, yawRad, pitchRad));
+  const arm = [];    // แขน C ของ reference: ครึ่งวงกลมรัศมี 6 mm จาก (0,0,0) ไป pivot
+  for (let i = 0; i < 15; i++) { const a = -Math.PI / 2 + Math.PI * i / 14; arm.push([0.006 * Math.cos(a), 0, L / 2 + L / 2 * Math.sin(a)]); }
+  arm[0] = [0, 0, 0]; arm[14] = pivot;
+  const m = {base: T([[0, 0, -0.01], [0, 0, 0]]), pulley: T(arm), rail: T([pivot, [0, 0, L + 0.1]]),
+             belt: T([pivot, [0, 0, L + linMm / 1000]]), skin: T([[-0.012, 0, L], [0.012, 0, L]]),
+             tip: setViewRot([HapticModel.needleTip(yawRad, pitchRad, linMm)])[0],
+             center: [0.045, 0, 0]};
   if (SET_PIVOT_AT_SKIN) {
-    const [sx, sy, sz] = T([[0, 0, zs]])[0], shift = pts => pts.map(([x, y, zz]) => [x - sx, y - sy, zz - sz]);
+    const [sx, sy, sz] = T([pivot])[0], shift = pts => pts.map(([x, y, zz]) => [x - sx, y - sy, zz - sz]);
     for (const k of ['base', 'pulley', 'rail', 'belt', 'skin']) m[k] = shift(m[k]);
     m.tip = [m.tip[0] - sx, m.tip[1] - sy, m.tip[2] - sz];
     m.center = [0, 0, 0];
   }
   return m;
 }
+function mechTipDir(yawDeg, pitchDeg){    // ทิศปลายเข็มในภาพ Settings (หน่วยเวกเตอร์); ท่าอ้างอิง (0, 90) ต้องได้ (0, -1, 0)
+  const m = mechPoints(yawDeg * Math.PI / 180, pitchDeg * Math.PI / 180, 0), d = [0, 1, 2].map(i => m.rail[1][i] - m.rail[0][i]), n = Math.hypot(...d);
+  return d.map(v => v / n);
+}
+try { const d = mechTipDir(0, 90); if (Math.abs(d[0]) > 1e-9 || Math.abs(d[1] + 1) > 1e-9 || Math.abs(d[2]) > 1e-9) console.warn('[Settings] ปลายเข็มไม่ชี้ -y:', d); } catch (e) {}
 // ---- โมเดลเข็ม (ใช้ร่วมกันระหว่างหน้า Simulation และหน้า Settings) ----
 // ปลายเข็มอยู่ที่ origin ชี้ +Y ตัวเข็มยื่นไปทาง -Y: เข็ม (r 1.6 mm ยาว 90 mm) + กระบอกฉีดยา (r 9 mm ยาว 70 mm) + ท้ายกระบอก (r 3.5 mm ยาว 50 mm)
 function buildNeedleModel(){
@@ -1474,9 +1578,18 @@ function simPick(cx, cy){
   if (res) { simGL.userPicked = true; simNewRound(true); $('simNote').textContent = ''; simRender(); }
 }
 
+// ทิศปลายเข็มในฉาก Simulation = HapticModel.getTransform([[0,0,1]], yaw, pitch) (เฟรม reference: pitch รอบ y แล้ว yaw รอบ z; pitch วัดจากแกนดิ่ง, 90° = ขนานพื้น)
+// แล้วหมุนเฟรมรอบ z ด้วย SIM_SCENE_ROT_Z = +90° เพื่อ "คงภาพเดิมของหน้า Simulation": เดิม yaw 0 + SIM_YAW_OFFSET_DEG(90°) ชี้ +Y;
+// ตอนนี้ท่าอ้างอิง (yaw 0, pitch 90°) ใน reference ชี้ +x แล้วหมุน +90° ได้ +Y เท่าเดิม และ yaw บวกยังหมุนทวนเข็มเท่าเดิม (ทิศ yaw เดิม = yaw + 90°)
+// ข้อควรตรวจกับฮาร์ดแวร์: pitch เดิม "บวก = เงยขึ้น" แต่สูตร reference pitch บวก (เกิน 90°) = ปลายเข็มก้มลง — ถ้าทิศจริงสลับ ให้ติ๊ก กลับทิศ ที่ Pitch ใน Settings
+const SIM_SCENE_ROT_Z = Math.PI / 2;
+function simNeedleDir(yawDeg, pitchDeg){
+  const [x, y, z] = HapticModel.getTransform([[0, 0, 1]], yawDeg * Math.PI / 180, pitchDeg * Math.PI / 180)[0];
+  const c = Math.cos(SIM_SCENE_ROT_Z), s = Math.sin(SIM_SCENE_ROT_Z);
+  return [x * c - y * s, x * s + y * c, z];
+}
 function simDerive(p){
-  const y = (p.yaw_deg + SIM_YAW_OFFSET_DEG) * Math.PI / 180, e = p.pitch_deg * Math.PI / 180;
-  const u = [Math.cos(e) * Math.cos(y), Math.cos(e) * Math.sin(y), Math.sin(e)];   // ทิศแกนเข็ม (ปลายเข็มชี้ไปทางนี้)
+  const u = simNeedleDir(p.yaw_deg, p.pitch_deg);   // ทิศแกนเข็ม (ปลายเข็มชี้ไปทางนี้)
   const N = simTarget ? simTarget.N : [0, 0, 1];
   const tilt = Math.acos(Math.max(-1, Math.min(1, -(u[0] * N[0] + u[1] * N[1] + u[2] * N[2])))) * 180 / Math.PI;   // ตั้งฉากผิว = u ตรงข้าม N
   return {u, N, tilt, x: p.depth_mm, score: Math.round(Math.max(0, 100 * (1 - tilt / SIM.zeroAt)))};
@@ -1571,7 +1684,8 @@ function simStep(){
 }
 function simNewRound(keep){ const armed = simRun && simRun.armed; simRun = simNew(); if (keep && armed) simRun.armed = true; haptic.model.resetState(); }   // รอบใหม่: ล้างความลึกสูงสุดของโมเดลแรง ไม่งั้นผิวหนังจะไม่ต้านรอบถัดไป | keep = ไม่ต้องทวนขั้นตอน Tutorial ซ้ำ
 let simTickN = 0;
-function simTick(){ if (ws.running || ++simTickN % 2 === 0) simPoll(); }   // อ่านจากบอร์ดตรงๆ ~30 ครั้ง/วินาที ไม่งั้นถามเซิร์ฟเวอร์ ~15 ครั้ง/วินาที
+let simRzN = 0;
+function simTick(){ if (simRzN++ % 90 === 0) rezeroFetch(); rezeroRender(); if (ws.running || ++simTickN % 2 === 0) simPoll(); }   // อ่านจากบอร์ดตรงๆ ~30 ครั้ง/วินาที ไม่งั้นถามเซิร์ฟเวอร์ ~15 ครั้ง/วินาที
 async function simPoll(){
   if (ws.running) {    // เบราว์เซอร์อ่านบอร์ดเอง: คำนวณท่าเข็มในเครื่อง ไม่ต้องรอเซิร์ฟเวอร์
     const L = ws.latest;

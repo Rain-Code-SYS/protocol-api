@@ -61,7 +61,9 @@ from protocol_sdk.client import ProtocolClient
 # 1. เชื่อมต่อกับ FastAPI Server
 client = ProtocolClient(base_url="[http://127.0.0.1:8000](http://127.0.0.1:8000)")
 
-# 2. จำลองข้อมูล Telemetry จาก Haptic Device (Trig Protocol 2: pitch;yaw;theta2;touch)
+# 2. จำลองข้อมูล Telemetry จาก Haptic Device (firmware ชุดใหม่ส่ง DATA 10 ฟิลด์ @2000000 baud:
+#    DATA;ts_ms;enc1;enc2;enc3;force_mN;voltage_mV;dac_raw;duty_x10;pwm_raw — ดู protocols.json และ docs/MIGRATION_SPEC.md)
+#    ตัวอย่างด้านล่างใช้รูปแบบ Trig Protocol 2 (pitch;yaw;theta2;touch) แบบเดิมเพื่อสาธิต SDK เท่านั้น ไม่ใช่รูปแบบที่บอร์ดส่งจริงแล้ว
 raw_serial_data = "0.0;15.0;10.0;1"
 
 # 3. ถอดรหัสข้อความ String เป็น Dictionary ตาม Schema อัตโนมัติ
@@ -76,7 +78,7 @@ touch = telemetry["touch"]
 # ตัวอย่างการคำนวณค่าแรงต้านและ Control Gains
 force = 15.0 * theta2 + 0.5 if touch == 1 else 0.0
 
-# 5. แปลงข้อมูลคำสั่งเป็น String (Trig Protocol 3: แรงดัน V ค่าเดียว 0-3.3 V) เพื่อส่งกลับฮาร์ดแวร์
+# 5. แปลงข้อมูลคำสั่งเป็น String (Trig Protocol 3: แรงดัน V ค่าเดียว 0-3.3 V) — ปัจจุบันปิดเป็นค่าเริ่มต้น เพราะ firmware คุมแรงเอง (เปิดด้วย HAPTIC_SEND_V=1 หรือ toggle ใน Settings)
 command_data = {"V": min(3.3, round(force * 0.1, 3))}
 command_string = client.build_message("trig_protocol_3", command_data)
 print("Command String:", command_string)
