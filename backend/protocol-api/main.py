@@ -119,6 +119,7 @@ class ProtocolSchema(BaseModel):
     version: str
     format_type: str
     delimiter: Optional[str] = ";"
+    prefix: Optional[str] = None  # ตัวนำหน้าข้อความ (เช่น DATA) ของ firmware_* schema
     bit_width: Optional[int] = Field(default=None, ge=1)  # ความกว้างรวมของ bitfield (เช่น 7)
     fields: List[FieldSchema]
 

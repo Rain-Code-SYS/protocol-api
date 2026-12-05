@@ -121,6 +121,17 @@ class ApiTests(unittest.TestCase):
             p.stop()
         self.tmp.cleanup()
 
+    def test_post_protocol_keeps_prefix(self):
+        self.main.app.dependency_overrides[self.main.require_admin] = lambda: None
+        self.addCleanup(self.main.app.dependency_overrides.clear)
+        body = {"protocol_id": "firmware_x", "name": "X", "version": "1", "format_type": "delimited",
+                "delimiter": ";", "prefix": "XYZ", "fields": [{"name": "a", "data_type": "int"}]}
+        self.assertEqual(self.http.post("/protocols", json=body).status_code, 200)
+        self.assertEqual(self.http.get("/protocols/firmware_x").json()["prefix"], "XYZ")
+        body.update(protocol_id="no_prefix", prefix=None)
+        self.http.post("/protocols", json=body)
+        self.assertIsNone(self.http.get("/protocols/no_prefix").json()["prefix"])
+
     def test_ingest_valid_value_creates_session(self):
         r = self.http.post("/protocols/trig_protocol_1/ingest", json={"value": 41, "procedure": "thoracentesis"})
         self.assertEqual(r.status_code, 200)

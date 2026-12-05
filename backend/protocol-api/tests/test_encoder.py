@@ -1,4 +1,5 @@
 """ทดสอบ Trig Protocol 2 แบบใหม่ (timestamp;enc1;enc2;enc3), EncoderStreamReader และการแปลง counts → มุมในโมเดล"""
+import math
 import types
 import unittest
 from unittest import mock
@@ -6,7 +7,8 @@ from unittest import mock
 import encoder_reader
 from encoder_reader import EncoderStreamReader
 from tests.helpers import offline_client
-from tests.telemetry_utils import expected_voltage, high_resolution, make_line, slider_counts_for_depth
+from tests.telemetry_utils import (HI_RES_CPR, expected_voltage, high_resolution, make_line,
+                                   slider_counts_for_depth)
 from tissue_model import AxisCalibration, TissueResistanceModel
 
 MM = 0.001
@@ -15,6 +17,7 @@ MM = 0.001
 def make_model():
     model = TissueResistanceModel()
     model.client = offline_client()
+    model.send_v = True   # process_encoder คืน V เฉพาะเมื่อเปิด
     return high_resolution(model)
 
 
@@ -277,50 +280,70 @@ class FirmwareSchemaTests(unittest.TestCase):
 
 
 class AxisCalibrationTests(unittest.TestCase):
-    def test_to_deg(self):
-        self.assertAlmostEqual(AxisCalibration("enc1").to_deg(1024), 90.0)
-        self.assertAlmostEqual(AxisCalibration("enc1", zero_counts=100).to_deg(1124), 90.0)
-        self.assertAlmostEqual(AxisCalibration("enc1", sign=-1).to_deg(1024), -90.0)
-        self.assertAlmostEqual(AxisCalibration("enc1", counts_per_rev=1000).to_deg(250), 90.0)
+    """AxisCalibration + การจับคู่ช่อง (สูตร theta/linear_mm ครอบคลุมใน test_tissue_model.py)"""
+
+    def test_defaults(self):
+        a = AxisCalibration("enc1")
+        self.assertEqual((a.channel, a.cpr, a.offset, a.home_val, a.invert), ("enc1", 1600.0, 0, 0.0, False))
 
     def test_default_channel_mapping(self):
-        m = TissueResistanceModel()
-        self.assertEqual(m.encoders_to_angles(1024, 2048, 3072), (90.0, 180.0, 270.0))
+        m = TissueResistanceModel()   # linear = enc1, yaw = enc2, pitch = enc3
+        j = m.joint_values(1600, 200, 400)
+        self.assertAlmostEqual(j["linear_mm"], 59.72, places=2)
+        self.assertAlmostEqual(j["yaw_deg"], 45.0)
+        self.assertAlmostEqual(j["pitch_deg"], 90.0)
 
-    def test_unequal_counts_per_rev_per_encoder(self):
-        """เอนโค้ดเดอร์ 3 ตัวมี counts/รอบไม่เท่ากัน: แต่ละแกนใช้ค่าของตัวเอง"""
+    def test_unequal_cpr_per_axis(self):
         m = TissueResistanceModel()
-        m.axes["pitch"].counts_per_rev = 2000
-        m.axes["yaw"].counts_per_rev = 4096
-        m.axes["theta2"].counts_per_rev = 8192
-        # counts เท่ากัน แต่ความละเอียดต่างกัน → มุมต่างกัน
-        pitch, yaw, theta2 = m.encoders_to_angles(1000, 1000, 1000)
-        self.assertAlmostEqual(pitch, 180.0)
-        self.assertAlmostEqual(yaw, 1000 * 360.0 / 4096)
-        self.assertAlmostEqual(theta2, 1000 * 360.0 / 8192)
-        # ครึ่งรอบของแต่ละตัว (counts ต่างกัน) → ทุกแกนได้ 180°
-        self.assertEqual(m.encoders_to_angles(1000, 2048, 4096), (180.0, 180.0, 180.0))
+        m.axes["pitch"].cpr = 2000
+        m.axes["yaw"].cpr = 4096
+        m.axes["linear"].cpr = 3200
+        j = m.joint_values(1600, 1024, 500)   # linear: ครึ่งรอบ = pi*D/2 ; yaw 1024/4096 = 90 ; pitch 500/2000 = 90
+        self.assertAlmostEqual(j["linear_mm"], math.pi * 19.01 / 2)
+        self.assertAlmostEqual(j["yaw_deg"], 90.0)
+        self.assertAlmostEqual(j["pitch_deg"], 90.0)
 
     def test_custom_mapping(self):
         m = TissueResistanceModel()
-        m.axes["theta2"].channel = "enc1"
-        m.axes["pitch"].channel = "enc3"
-        pitch, yaw, theta2 = m.encoders_to_angles(1024, 2048, 3072)
-        self.assertEqual((pitch, yaw, theta2), (270.0, 180.0, 90.0))
+        m.axes["linear"].channel = "enc3"
+        m.axes["pitch"].channel = "enc1"
+        j = m.joint_values(400, 0, 1600)
+        self.assertAlmostEqual(j["pitch_deg"], 90.0)
+        self.assertAlmostEqual(j["linear_mm"], 59.72, places=2)
 
     def test_unknown_channel_rejected(self):
         m = TissueResistanceModel()
         m.axes["yaw"].channel = "enc9"
         with self.assertRaises(KeyError):
-            m.encoders_to_angles(0, 0, 0)
+            m.joint_values(0, 0, 0)
+
+    def test_helpers_roundtrip_with_linear_home(self):
+        m = make_model()
+        self.assertEqual(m.axes["linear"].home_val, -10.0)
+        raw0 = slider_counts_for_depth(m, 0.0)
+        self.assertAlmostEqual(m.joint_values(raw0, 0, 0)["linear_mm"], 0.0, delta=1e-3)
+        raw5 = slider_counts_for_depth(m, 5 * MM)
+        self.assertAlmostEqual(m.joint_values(raw5, 0, 0)["linear_mm"], 5.0, delta=1e-3)
+        self.assertGreaterEqual(m.joint_values(raw5, 0, 0)["linear_mm"], 5.0)
+        # hard stop = home_val -10 mm: raw = offset + home_counts
+        self.assertAlmostEqual(m.joint_values(m.axes["linear"].offset - 268 * HI_RES_CPR // 1600, 0, 0)["linear_mm"],
+                               -10.0, delta=0.004)
 
 
 class ProcessEncoderTests(unittest.TestCase):
-    """Trig Protocol 3 = แรงดัน V ค่าเดียว (0 – 3.3 V): ปล่อยแรง (touch = 0) = 0 V"""
+    """process_encoder: คืน V (0 – 3.3) เฉพาะเมื่อ send_v เปิด | ปล่อยแรง (touch = 0) = 0 V"""
 
     @staticmethod
     def volt(out):
         return float(out)
+
+    def test_returns_none_unless_send_v_but_state_updates(self):
+        m = make_model()
+        m.send_v = False
+        line = make_line(m, slider_counts_for_depth(m, 5 * MM), 1000)
+        self.assertIsNone(m.process_telemetry(line))
+        self.assertAlmostEqual(m.x_max, 5 * MM, delta=1e-6)
+        self.assertGreater(m.last_step["volt"], 0.0)
 
     def test_process_encoder_matches_process_telemetry(self):
         a, b = make_model(), make_model()
@@ -335,7 +358,7 @@ class ProcessEncoderTests(unittest.TestCase):
         self.assertEqual(len(out.split(";")), 1)          # ค่าเดียว ไม่มีตัวคั่น
         self.assertTrue(0.0 <= self.volt(out) <= 3.3)
 
-    def test_output_is_voltage_from_torque(self):
+    def test_output_is_voltage_from_force(self):
         m = make_model()
         enc = EncoderStreamReader.parse_line(make_line(m, slider_counts_for_depth(m, 2 * MM), 1000))[1:]
         want = expected_voltage(m, enc, 0.0, 0.0)   # ตัวอย่างแรก v = 0 ที่ลึก 2 mm = แรงสปริงผิวหนังล้วน
@@ -349,7 +372,8 @@ class ProcessEncoderTests(unittest.TestCase):
         enc = EncoderStreamReader.parse_line(line)[1:]
         want = expected_voltage(m, enc, 0.1, 3 * MM)   # ลึกขึ้น 1 mm ใน 10 ms = 0.1 m/s (ไม่ขึ้นกับเวลาจริงของเครื่อง)
         self.assertAlmostEqual(self.volt(m.process_telemetry(line)), want, delta=0.01)
-        slow = make_model()   # เวลาห่างขึ้น 10 เท่า → ความเร็วน้อยลง → แรงเสียดทานน้อยลง → V ต่างกัน
+        self.assertAlmostEqual(m.last_step["v"], 0.1, delta=1e-3)
+        slow = make_model()   # เวลาห่างขึ้น 10 เท่า -> ความเร็วน้อยลง -> แรงเสียดทานน้อยลง -> V ต่างกัน
         slow.process_telemetry(make_line(slow, slider_counts_for_depth(slow, 2 * MM), 1000))
         slow_v = self.volt(slow.process_telemetry(make_line(slow, slider_counts_for_depth(slow, 3 * MM), 1100)))
         self.assertNotAlmostEqual(slow_v, want, delta=0.01)
@@ -370,6 +394,7 @@ class ProcessEncoderTests(unittest.TestCase):
         enc = EncoderStreamReader.parse_line(line)[1:]
         want = expected_voltage(m, enc, 0.0, 3 * MM)
         self.assertAlmostEqual(self.volt(m.process_telemetry(line)), want, delta=0.01)
+        self.assertEqual(m.last_step["v"], 0.0)
 
     def test_touch_zero_releases_to_zero_volts(self):
         m = make_model()
@@ -380,14 +405,26 @@ class ProcessEncoderTests(unittest.TestCase):
         m.touch = 0
         self.assertEqual(m.process_encoder(ts + 20, e1, e2, e3), "0.0")
 
-    def test_voltage_is_clamped_and_rounded(self):
-        import tissue_model
-        vf = TissueResistanceModel.voltage_from_tau
-        self.assertEqual(vf(0.0), 0.0)
-        self.assertEqual(vf(-0.5 * tissue_model.TAU_FULL_SCALE), 1.65)                       # ใช้ขนาดของแรงบิด (ไม่สนทิศ)
-        self.assertEqual(vf(10 * tissue_model.TAU_FULL_SCALE), tissue_model.V_MAX)          # ตัดที่ 3.3 V
-        self.assertEqual(vf(1e-9), 0.0)                                                       # ปัดที่ 1 mV: ไม่ออกเลขยกกำลังแบบ 1e-09
-        self.assertEqual(len(str(vf(0.123456789 * tissue_model.TAU_FULL_SCALE)).split(".")[1]) <= 3, True)
+    def test_voltage_saturates_at_3v3_deep_in_tissue(self):
+        m = make_model()
+        m.process_telemetry(make_line(m, slider_counts_for_depth(m, 2 * MM), 1000))
+        out = m.process_telemetry(make_line(m, slider_counts_for_depth(m, 3.9 * MM), 1001))   # เร็วมาก (1.9 m/s)
+        self.assertEqual(self.volt(out), 3.3)
+
+    def test_lung_zone_via_encoder_depth(self):
+        m = make_model()
+        with mock.patch.object(m, "_notify_lung") as notify:
+            m.process_telemetry(make_line(m, slider_counts_for_depth(m, 30 * MM), 1000))
+            self.assertFalse(m.lung_hit)
+            m.process_telemetry(make_line(m, slider_counts_for_depth(m, 35 * MM), 1010))   # เกิน x_lung 34.5 mm
+            self.assertTrue(m.lung_hit)
+            notify.assert_called_once_with(True)
+
+    def test_air_depth_gives_zero_volts(self):
+        m = make_model()
+        out = m.process_telemetry(make_line(m, slider_counts_for_depth(m, -5 * MM), 1000))   # ลอยในอากาศ
+        self.assertEqual(self.volt(out), 0.0)
+        self.assertLess(m.last_step["x"], 0.0)
 
 
 if __name__ == "__main__":
