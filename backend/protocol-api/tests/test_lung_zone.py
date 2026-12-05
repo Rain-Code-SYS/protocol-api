@@ -93,20 +93,20 @@ class FreeZoneForceTests(unittest.TestCase):
         m.cavity_friction = False
         self.assertEqual(m.calculate_f_total(30 * MM, 0.1, 30 * MM), 0.0)
 
-    def test_lung_force_starts_beyond_34_5mm(self):
+    def test_lung_force_starts_beyond_33_5mm(self):
         m = make_model()
         at_boundary = m.calculate_f_total(m.x_lung, 0.0, m.x_lung)
         self.assertEqual(at_boundary, 0.0)  # ยังไม่เกิน → ไม่มีแรงปอด (v=0 → ไม่มีเสียดทาน)
-        inside = m.calculate_f_total(36.5 * MM, 0.0, 36.5 * MM)
-        self.assertAlmostEqual(inside, m.k_lung * 2 * MM)
+        inside = m.calculate_f_total(34 * MM, 0.0, 34 * MM)
+        self.assertAlmostEqual(inside, m.k_lung * 0.5 * MM)
 
     def test_lung_retract_uses_hysteresis(self):
         m = make_model()
-        spring = m.k_lung * 2 * MM
+        spring = m.k_lung * 0.5 * MM
         v = -0.05
-        pull = m.calculate_f_total(36.5 * MM, v, 36.5 * MM)
+        pull = m.calculate_f_total(34 * MM, v, 34 * MM)
         # ถอยเข็ม: แรงสปริงเหลือ gamma_lung เท่า + แรงเสียดทานขาออก
-        self.assertAlmostEqual(pull, m.gamma_lung * spring + m.f_fric_out(36.5 * MM, v))
+        self.assertAlmostEqual(pull, m.gamma_lung * spring + m.f_fric_out(34 * MM, v))
 
 
 class LungFlagTests(unittest.TestCase):
@@ -115,20 +115,20 @@ class LungFlagTests(unittest.TestCase):
             model._test_ts = getattr(model, "_test_ts", 0) + 10  # timestamp เดินหน้าทีละ 10 ms
             model.process_encoder(model._test_ts, enc_for_depth(model, x), 0, 0)
 
-    def test_threshold_between_34_and_35mm(self):
+    def test_threshold_between_33_and_34mm(self):
         m = make_model()
         with mock.patch.object(m, "_notify_lung") as notify:
-            self.run_depths(m, [-5 * MM, 10 * MM, 25 * MM, 34.4 * MM])
+            self.run_depths(m, [-5 * MM, 10 * MM, 25 * MM, 33.4 * MM])
             notify.assert_not_called()
             self.assertFalse(m.lung_hit)
-            self.run_depths(m, [34.6 * MM])
+            self.run_depths(m, [33.6 * MM])
             notify.assert_called_once_with(True)
             self.assertTrue(m.lung_hit)
 
     def test_sends_only_on_state_change_and_clears_on_retract(self):
         m = make_model()
         with mock.patch.object(m, "_notify_lung") as notify:
-            self.run_depths(m, [35 * MM, 35.5 * MM, 36 * MM])  # อยู่ในปอดต่อเนื่อง
+            self.run_depths(m, [33.6 * MM, 33.8 * MM, 34 * MM])  # อยู่ในปอดต่อเนื่อง
             self.assertEqual(notify.call_args_list, [mock.call(True)])
             self.run_depths(m, [30 * MM, 20 * MM])  # ถอยออก
             self.assertEqual(notify.call_args_list, [mock.call(True), mock.call(False)])
@@ -136,7 +136,7 @@ class LungFlagTests(unittest.TestCase):
     def test_reset_clears_flag_for_api(self):
         m = make_model()
         with mock.patch.object(m, "_notify_lung") as notify:
-            self.run_depths(m, [36 * MM])
+            self.run_depths(m, [34 * MM])
             notify.reset_mock()
             m.reset_state()
             notify.assert_called_once_with(False)

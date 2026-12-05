@@ -91,7 +91,7 @@ class HapticConstantsTests(unittest.TestCase):
         self.assertAlmostEqual(m.x_pleura, 0.025)
         self.assertAlmostEqual(m.delta1, 0.0015)
         self.assertAlmostEqual(m.delta2, 0.0015)
-        self.assertAlmostEqual(m.x_lung, 0.0345)
+        self.assertAlmostEqual(m.x_lung, 0.0335)
         self.assertEqual(m.pulley_pd_mm, PULLEY_PD_MM)
         self.assertAlmostEqual(m.free_before, 0.010)   # = -home_val ของ Linear
 
