@@ -132,3 +132,4 @@ Definition of Done / verification:
 - เหตุผล: วัดจากเครื่องจริง (การเดินสาย encoder บนอุปกรณ์จริงสลับกัน)
 - ใช้ทั้ง tissue_model.py, static/haptic_model.js, encoder_service.py DEFAULT_CONFIG, encoder_config.json; เทสต์ล็อกไว้ (tests/test_encoder_config_link.py DefaultMappingLockTests, tests/haptic_model.test.js)
 - ยืนยันทิศ yaw แล้ว (ผู้ใช้): หมุนฐาน **ตามเข็มนาฬิกา** (มองจากด้านบน) ได้ Enc_3 ลดลง 147 counts (-33.1°) ซึ่งตรงกับ reference (yaw บวก = ทวนเข็ม) → Joint_YAW **ไม่ต้อง Invert** (ข้อสันนิษฐาน: มองจากด้านบน). pitch (Enc_2) ยังไม่ได้ทดสอบแยกแกน
+- Linear stroke measured by user ~44 mm; needle_stroke=44, free_after=7 so lung zone is reachable (x_lung = 33.5 mm, max depth 34 mm); counts/mm calibration pending real-board measurement

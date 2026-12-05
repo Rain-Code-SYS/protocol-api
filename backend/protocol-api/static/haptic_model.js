@@ -120,9 +120,9 @@
       this.gamma_h = 0.35;
       this.gamma_hm = 0.45;
       // --- ระยะฟรีและปอด ---
-      this.needle_stroke = 0.050;
+      this.needle_stroke = 0.044;   // ระยะกดสูงสุด 44 mm (วัดจากเครื่องจริง)
       this.free_before = -DEFAULT_HOME.Linear_INS / 1000.0;   // ใช้เป็นแค่ค่าตั้งต้น home_val ของ Linear ไม่อยู่ในสูตรความลึก
-      this.free_after = 0.008;
+      this.free_after = 0.007;
       this.cavity_friction = true;
       this.pulley_pd_mm = PULLEY_PD_MM;   // D: Pulley PD (mm)
       this.k_lung = 400.0;

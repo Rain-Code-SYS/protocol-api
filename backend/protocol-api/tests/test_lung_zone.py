@@ -1,4 +1,4 @@
-"""ทดสอบระยะฟรีของเข็ม (ฮาร์ดสต็อป -10 mm ถึงผิว / หลังทะลุเยื่อหุ้มปอด 8 mm), ชั้นปอด (เริ่ม 34.5 mm) และ Trig Protocol 4 (lung_hit)"""
+"""ทดสอบระยะฟรีของเข็ม (ฮาร์ดสต็อป -10 mm ถึงผิว / หลังทะลุเยื่อหุ้มปอด 7 mm), ชั้นปอด (เริ่ม 33.5 mm) และ Trig Protocol 4 (lung_hit)"""
 import os
 import tempfile
 import unittest
@@ -35,10 +35,15 @@ class LayoutTests(unittest.TestCase):
     def test_default_distances(self):
         m = make_model()
         self.assertAlmostEqual(m.free_before, 10 * MM)           # = -DEFAULT_HOME["Linear_INS"] เท่านั้น (ไม่อยู่ในสูตรความลึก)
-        self.assertAlmostEqual(m.free_after, 8 * MM)
+        self.assertAlmostEqual(m.free_after, 7 * MM)
         self.assertAlmostEqual(m.x_pleura + m.delta2, 26.5 * MM)  # ผิว → ทะลุเยื่อหุ้มปอด = 25 + 1.5 mm (haptic_params)
-        self.assertAlmostEqual(m.x_lung, 34.5 * MM)             # เริ่มโดนปอด
-        self.assertLess(m.free_before + m.x_lung, m.needle_stroke)  # 44.5 mm < 50 mm
+        self.assertAlmostEqual(m.x_lung, 33.5 * MM)             # เริ่มโดนปอด
+        self.assertLess(m.free_before + m.x_lung, m.needle_stroke)  # 43.5 mm < 44 mm
+
+    def test_lung_reachable_within_real_stroke(self):
+        m = make_model()
+        self.assertAlmostEqual(m.needle_stroke, 44 * MM)
+        self.assertGreater(m.needle_stroke - m.free_before, m.x_lung)   # ลึกสุด 34 mm > x_lung 33.5 mm
 
     def test_layout_exceeding_stroke_rejected(self):
         m = make_model()
@@ -55,16 +60,16 @@ class LayoutTests(unittest.TestCase):
 
     def test_layout_validation_uses_hard_stop_span(self):
         m = make_model()
-        m.free_after = 0.0095   # 10 + 25 + 1.5 + 9.5 = 46 < 50 ยังผ่าน
+        m.free_after = 0.0065   # 10 + 26.5 + 6.5 = 43 < 44 ยังผ่าน (ผ่านเมื่อ free_after < 7.5 mm)
         m.apply_age(1)
-        m.free_after = 0.014    # 10 + 26.5 + 14 = 50.5 → ไม่ผ่าน
+        m.free_after = 0.0085   # 10 + 26.5 + 8.5 = 45 >= 44 → ไม่ผ่าน
         with self.assertRaises(ValueError):
             m.apply_age(1)
 
     def test_depth_mapping(self):
         m = make_model()
         self.assertAlmostEqual(m.depth_from_linear_mm(-10.0), -10 * MM)   # x = linear_mm ตรงๆ ไม่มี free_before
-        for x in (-5 * MM, 0.0, 2 * MM, 26 * MM, 34.5 * MM):
+        for x in (-5 * MM, 0.0, 2 * MM, 26 * MM, 33.5 * MM):
             with self.subTest(x=x):
                 c = enc_for_depth(m, x)
                 self.assertAlmostEqual(m.pose(c, 0, 0)["depth_mm"], x / MM, places=3)

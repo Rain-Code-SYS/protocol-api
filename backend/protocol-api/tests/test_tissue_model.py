@@ -259,7 +259,7 @@ class DepthFormulaTests(unittest.TestCase):
         p = m.pose(0, 400, 200)      # enc3 = yaw 45 deg, enc2 = pitch 90 deg
         self.assertAlmostEqual(p["yaw_deg"], 45.0)
         self.assertAlmostEqual(p["pitch_deg"], 90.0)
-        self.assertAlmostEqual(p["lung_mm"], 34.5)
+        self.assertAlmostEqual(p["lung_mm"], 33.5)
         self.assertAlmostEqual(p["pleura_mm"], 26.5)
 
     def test_invert_flips_direction(self):

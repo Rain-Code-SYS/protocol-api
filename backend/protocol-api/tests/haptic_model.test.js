@@ -65,8 +65,14 @@ test('tissue zones come from the HAPTIC_* constants', () => {
   const m = new HapticModel();
   assert.ok(close(m.x_p, 0.004) && close(m.x_trans, 0.012) && close(m.x_pleura, 0.025));
   assert.ok(close(m.delta1, 0.0015) && close(m.delta2, 0.0015));
-  assert.ok(close(m.x_lung, 0.0345));
+  assert.ok(close(m.x_lung, 0.0335));
   for (const code of [0, 1, 2]) { m.applyAge(code); assert.ok(close(m.x_p, 0.004)); }
+});
+
+test('lung zone is reachable within the real 44 mm stroke', () => {
+  const m = new HapticModel();
+  assert.ok(close(m.needle_stroke, 0.044));
+  assert.ok(m.needle_stroke - m.free_before > m.x_lung);   // max depth 34 mm > x_lung 33.5 mm
 });
 
 test('default Linear home gives depth -10 mm, offset zero at hard stop gives x = 0 at skin', () => {
