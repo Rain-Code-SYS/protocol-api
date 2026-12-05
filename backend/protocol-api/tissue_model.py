@@ -167,11 +167,11 @@ class TissueResistanceModel:
         self.k_lung = 400.0          # ความแข็งเนื้อปอด (N/m)
         self.gamma_lung = 0.5        # สัดส่วนแรงเหลือเมื่อถอยเข็มออกจากปอด (0.0 - 1.0)
 
-        # --- เอนโค้ดเดอร์ (DATA;ts;enc1;enc2;enc3;...) ตรงกับ reference: Enc_1 = Linear_INS, Enc_2 = Joint_YAW, Enc_3 = Joint_PITCH, cpr 1600 ---
+        # --- เอนโค้ดเดอร์ (DATA;ts;enc1;enc2;enc3;...) ตรงกับ reference: Enc_1 = Linear_INS, Enc_3 = Joint_YAW, Enc_2 = Joint_PITCH (สลับจาก reference ตามการเดินสายเครื่องจริง), cpr 1600 ---
         # แก้ในหน้า Settings (Set Zero / home_val / invert / สลับเอนโค้ดเดอร์) แล้วเรียก apply_encoder_config_from_api() ซิงก์ให้ตรงกัน
         self.axes: Dict[str, AxisCalibration] = {
-            "yaw": AxisCalibration("enc2", home_val=DEFAULT_HOME["Joint_YAW"]),
-            "pitch": AxisCalibration("enc3", home_val=DEFAULT_HOME["Joint_PITCH"]),
+            "yaw": AxisCalibration("enc3", home_val=DEFAULT_HOME["Joint_YAW"]),
+            "pitch": AxisCalibration("enc2", home_val=DEFAULT_HOME["Joint_PITCH"]),
             "linear": AxisCalibration("enc1", home_val=DEFAULT_HOME["Linear_INS"]),
         }
         self.last_step: Optional[Dict[str, float]] = None   # ผลของ step() ล่าสุด (ไว้ให้เทสต์/ดีบัก)

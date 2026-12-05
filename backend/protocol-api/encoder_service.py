@@ -34,8 +34,8 @@ MAX_HOME_ABS = 1e6             # |home_val| สูงสุด (deg/mm) กั�
 PING_PERIOD_S = 0.02            # ~50 Hz
 # ค่าตั้งต้นตาม reference (encoder_debugger / encoder_config.json) + home_val ตาม MIGRATION_SPEC §10
 DEFAULT_CONFIG: Dict[str, Dict[str, Any]] = {
-    "Joint_YAW": {"encoder_id": "Enc_2", "cpr": ENC_CPR, "offset": 0, "home_val": 0.0, "invert": False},
-    "Joint_PITCH": {"encoder_id": "Enc_3", "cpr": ENC_CPR, "offset": 0, "home_val": 90.0, "invert": False},
+    "Joint_YAW": {"encoder_id": "Enc_3", "cpr": ENC_CPR, "offset": 0, "home_val": 0.0, "invert": False},
+    "Joint_PITCH": {"encoder_id": "Enc_2", "cpr": ENC_CPR, "offset": 0, "home_val": 90.0, "invert": False},
     "Linear_INS": {"encoder_id": "Enc_1", "cpr": ENC_CPR, "offset": 0, "home_val": -10.0, "invert": False},
 }
 

@@ -127,10 +127,10 @@
       this.pulley_pd_mm = PULLEY_PD_MM;   // D: Pulley PD (mm)
       this.k_lung = 400.0;
       this.gamma_lung = 0.5;
-      // --- เอนโค้ดเดอร์ (ตรงกับ reference): Enc_1 = Linear_INS, Enc_2 = Joint_YAW, Enc_3 = Joint_PITCH, cpr 1600 ---
+      // --- เอนโค้ดเดอร์ (ตรงกับ reference): Enc_1 = Linear_INS, Enc_3 = Joint_YAW, Enc_2 = Joint_PITCH (สลับจาก reference ตามการเดินสายเครื่องจริง), cpr 1600 ---
       this.axes = {
-        yaw: {channel: 'enc2', cpr: ENC_CPR, offset: 0, home_val: DEFAULT_HOME.Joint_YAW, invert: false},
-        pitch: {channel: 'enc3', cpr: ENC_CPR, offset: 0, home_val: DEFAULT_HOME.Joint_PITCH, invert: false},
+        yaw: {channel: 'enc3', cpr: ENC_CPR, offset: 0, home_val: DEFAULT_HOME.Joint_YAW, invert: false},
+        pitch: {channel: 'enc2', cpr: ENC_CPR, offset: 0, home_val: DEFAULT_HOME.Joint_PITCH, invert: false},
         linear: {channel: 'enc1', cpr: ENC_CPR, offset: 0, home_val: DEFAULT_HOME.Linear_INS, invert: false},
       };
       this.last_step = null;     // ผลของ step() ล่าสุด

@@ -1,13 +1,13 @@
 {
     "Joint_YAW": {
-        "encoder_id": "Enc_2",
+        "encoder_id": "Enc_3",
         "cpr": 1600,
         "offset": 0,
         "home_val": 0.0,
         "invert": false
     },
     "Joint_PITCH": {
-        "encoder_id": "Enc_3",
+        "encoder_id": "Enc_2",
         "cpr": 1600,
         "offset": 0,
         "home_val": 90.0,
