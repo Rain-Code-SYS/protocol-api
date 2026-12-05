@@ -65,6 +65,11 @@
     return i >= 0 ? buf.slice(i + 1) : buf.slice(-256);
   }
 
+  /** ts เป็น uint32/int32 ล้นรอบ (prev ใกล้ 2^31 หรือ 2^32 แล้ว ts กลับไปใกล้ 0) ไม่ใช่บอร์ดรีเซ็ต — ตรงกับ _is_ts_wrap ฝั่ง Python */
+  function isTsWrap(prev, ts) {
+    return ts < 60000 && [2 ** 31, 2 ** 32].some(b => prev >= b - 60000 && prev <= b);
+  }
+
   /** ตรวจบอร์ดรีเซ็ตจาก ts ที่ถอยหลัง: ts < prev - margin. ts ซ้ำ/ถอยเล็กน้อย (<= margin) ไม่นับ */
   class BoardResetDetector {
     constructor(margin) { this.margin = margin === undefined ? TS_RESET_MARGIN_MS : margin; this.reset(); }
@@ -72,12 +77,12 @@
     /** ป้อน ts ของ DATA ตัวถัดไป -> true เมื่อเพิ่งตรวจพบรีเซ็ต */
     feed(ts) {
       let hit = false;
-      if (this.prev !== null && ts < this.prev - this.margin) { this.resets++; this.needsRezero = true; hit = true; }
+      if (this.prev !== null && ts < this.prev - this.margin && !isTsWrap(this.prev, ts)) { this.resets++; this.needsRezero = true; hit = true; }
       this.prev = ts;
       return hit;
     }
     clear() { this.needsRezero = false; }    // หลัง Set Zero ครบทุกข้อต่อ
   }
 
-  return {BAUD_RATE, TS_RESET_MARGIN_MS, MAX_BUF, parseDataLine, parsePongLine, trimBuffer, BoardResetDetector};
+  return {BAUD_RATE, TS_RESET_MARGIN_MS, MAX_BUF, parseDataLine, parsePongLine, trimBuffer, isTsWrap, BoardResetDetector};
 });

@@ -44,3 +44,18 @@ test('board reset detector', () => {
   assert.equal(d.resets, 1); assert.equal(d.needsRezero, true);
   d.clear(); assert.equal(d.needsRezero, false); assert.equal(d.resets, 1);
 });
+
+test('BoardResetDetector: uint32/int32 wrap is not a reset, real reset near the edge is', () => {
+  const d = new P.BoardResetDetector();
+  d.feed(2 ** 32 - 10); assert.equal(d.feed(5), false);
+  assert.equal(d.resets, 0); assert.equal(d.needsRezero, false);
+  const e = new P.BoardResetDetector();
+  e.feed(2 ** 31 - 3); assert.equal(e.feed(100), false);
+  const f = new P.BoardResetDetector();
+  f.feed(2 ** 32 - 10); assert.equal(f.feed(500000), true);
+  const g = new P.BoardResetDetector();
+  g.feed(3000000); assert.equal(g.feed(20), true);
+  assert.equal(P.isTsWrap(2 ** 32 - 60001, 5), false);
+  assert.equal(P.isTsWrap(2 ** 32 - 60000, 59999), true);
+  assert.equal(P.isTsWrap(2 ** 32 - 10, 60000), false);
+});

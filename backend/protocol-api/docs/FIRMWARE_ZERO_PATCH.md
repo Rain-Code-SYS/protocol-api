@@ -61,4 +61,4 @@ Notes:
 
 ## Enabling
 
-Flash the patched firmware, then start the backend with `FIRMWARE_ZERO_ENC=1` (and enable the same flag in the frontend setting if the browser sends the command). Keep it `0` for stock firmware.
+Flash the patched firmware, then start the backend with `FIRMWARE_ZERO_ENC=1` (there is no frontend flag: the server's `FIRMWARE_ZERO_ENC` decides the `command` in the Set Zero reply, and in Web Serial mode the browser simply writes that `command` to the port; `/encoder/state` exposes `firmware_zero_enc`, shown as a hint in Settings). With `ZERO_ENC` the reply's `offset` is the adjusted one and the browser uses it as is. Keep it `0` for stock firmware.
