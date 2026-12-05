@@ -62,7 +62,7 @@ def build_case(name, config, apply_config, seed, send_v):
         steps.append({"op": "config", "config": config})
     steps.append({"op": "send_v", "on": send_v})
     ts = 1000
-    x_mm = -10.0                                     # ความลึก (mm) กวาดไป-กลับตั้งแต่อากาศถึงโซนปอด (34.5 mm)
+    x_mm = -10.0                                     # ความลึก (mm) กวาดไป-กลับตั้งแต่อากาศถึงโซนปอด (33.5 mm)
     direction = 1
     for i in range(400):
         if i in (0, 130, 260):                      # เปลี่ยนกลุ่มอายุ + เริ่มรอบใหม่
@@ -75,7 +75,7 @@ def build_case(name, config, apply_config, seed, send_v):
             model.reset_state()
             steps.append({"op": "reset"})
         x_mm += direction * rng.uniform(0.0, 1.5)
-        if x_mm > 38:
+        if x_mm > 34:
             direction = -1
         if x_mm < -10:
             direction = 1
