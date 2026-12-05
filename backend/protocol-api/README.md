@@ -106,3 +106,17 @@ static/anatomy/           anatomy.json, anatomy.bin, ATTRIBUTION.txt
 
 ข้อมูลกายวิภาค: BodyParts3D, © The Database Center for Life Science, CC Attribution 4.0 International
 (https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html) ข้อมูลถูกดัดแปลงตามที่ระบุใน `static/anatomy/ATTRIBUTION.txt`
+## รันเทสต์
+
+```
+# Python (ไม่ต้องติดตั้ง pytest; ตั้ง UTF-8 บน Windows กันข้อความไทยทำให้ print ล้ม)
+set PYTHONUTF8=1
+venv\Scripts\python.exe -m unittest discover tests
+
+# JavaScript (ใน backend/protocol-api)
+node --test
+```
+
+- `tests/test_anatomy_data.py` จะถูกข้ามถ้าไม่มี numpy (ใช้เฉพาะตอนสร้างข้อมูลกายวิภาค `tools/`)
+- หลังแก้สูตรใน `tissue_model.py` ให้รัน `python -m tests.gen_haptic_vectors` เพื่อสร้าง `tests/haptic_vectors.json` ใหม่ แล้วรัน `node --test` เทียบ Python กับ JS
+- เทสต์ end-to-end ใช้บอร์ดจำลอง `tests/fake_board.py` (ไม่ต้องมีฮาร์ดแวร์) ส่วนค่าสอบเทียบกับเครื่องจริงและการตัดสินใจอยู่ใน `docs/MIGRATION_SPEC.md` (§12-§15) และการแก้ firmware ใน `docs/FIRMWARE_ZERO_PATCH.md`
