@@ -123,7 +123,7 @@
       // --- ระยะฟรีและปอด ---
       this.needle_stroke = 0.044;   // ระยะกดสูงสุด 44 mm (วัดจากเครื่องจริง)
       this.free_before = -DEFAULT_HOME.Linear_INS / 1000.0;   // ใช้เป็นแค่ค่าตั้งต้น home_val ของ Linear ไม่อยู่ในสูตรความลึก
-      this.free_after = 0.007;
+      this.free_after = 0.004;   // ฟรีหลังทะลุ 4 mm => x_lung 30.5 mm
       this.cavity_friction = true;
       this.pulley_pd_mm = PULLEY_PD_MM;   // D: Pulley PD (mm)
       this.k_lung = 400.0;

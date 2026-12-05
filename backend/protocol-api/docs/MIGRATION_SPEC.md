@@ -132,7 +132,7 @@ Definition of Done / verification:
 - เหตุผล: วัดจากเครื่องจริง (การเดินสาย encoder บนอุปกรณ์จริงสลับกัน)
 - ใช้ทั้ง tissue_model.py, static/haptic_model.js, encoder_service.py DEFAULT_CONFIG, encoder_config.json; เทสต์ล็อกไว้ (tests/test_encoder_config_link.py DefaultMappingLockTests, tests/haptic_model.test.js)
 - ยืนยันทิศ yaw แล้ว (ผู้ใช้): หมุนฐาน **ตามเข็มนาฬิกา** (มองจากด้านบน) ได้ Enc_3 ลดลง 147 counts (-33.1°) ซึ่งตรงกับ reference (yaw บวก = ทวนเข็ม) → Joint_YAW **ไม่ต้อง Invert** (ข้อสันนิษฐาน: มองจากด้านบน). pitch (Enc_2) ยังไม่ได้ทดสอบแยกแกน
-- Linear stroke measured by user ~44 mm; needle_stroke=44, free_after=7 so lung zone is reachable (x_lung = 33.5 mm, max depth 34 mm); counts/mm calibration pending real-board measurement
+- Linear stroke measured by user ~44 mm; needle_stroke=44, free_after=7 (superseded by §15: free_after=4, x_lung=30.5 mm); counts/mm calibration pending real-board measurement
 
 ## 13. Linear calibration: cpr 2400 (600 PPR x4)
 
@@ -159,3 +159,9 @@ Definition of Done / verification:
 - ความชัน: เงย→ขนาน 4.336 counts/deg, ขนาน→ก้ม 4.141 counts/deg (เฉลี่ย 4.214; cpr 1600 = 4.444) — ไม่เป็นเส้นตรงเป๊ะ ±1° ที่จุดกลาง
 - ที่ cpr 1600 และอ้างอิงท่าขนาน: ก้มสุดคลาด -4.5°, เงยสุดคลาด -1.0°; ที่ cpr 1517: ±1.2° — ผู้ใช้เลือกคง 1600 (ตัดสินใจใหม่ได้ภายหลัง)
 - Set Zero ที่ท่าขนานพื้น: home_val = 90, invert=true → offset = raw + 400 = 226 (เครื่องนี้, ตอนวัด)
+
+## 15. free_after 4 mm (was 8, then 7)
+
+- free_after 4 mm (was 8, then 7): measured full push reaches ~33.0 mm depth (stroke ~1727 counts x 0.02488 mm/count = ~43.0 mm, minus 10 mm free travel before skin), so the lung zone (x_lung = 25 + 1.5 + 4 = **30.5 mm**) is reachable with ~2.5 mm margin; user decision. (With 7 mm, x_lung = 33.5 mm was never hit by a full push.)
+- `needle_stroke` stays 0.044 and `_validate_layout` is unchanged (10 + 26.5 + 4 = 40.5 < 44; valid iff free_after < 7.5 mm). Thresholds 4/12/25/1.5 and all cpr unchanged.
+- Applied in tissue_model.py and static/haptic_model.js (`free_after = 0.004`); haptic_vectors.json regenerated (sweep limited to 33 mm). Tests: test_lung_zone (max reachable ~33.0 mm computed from cpr/D, x_lung <= max_reach - 2 mm; Python + haptic_model.test.js), test_e2e_fake_board.test_full_push_enters_lung_zone (fake board pushes to 32 mm -> lung_hit).

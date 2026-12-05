@@ -504,6 +504,45 @@ class TissueFlowE2E(unittest.TestCase):
             self.assertLess(m.x_pleura * 1000 + 1.5, m.x_lung * 1000)
 
 
+    def test_full_push_enters_lung_zone(self):
+        """fake board push to ~32 mm depth (max reachable ~33 mm on the real device) -> lung_hit, then retract clears it."""
+        c = Trajectory.counts_for_depth
+        traj = Trajectory([(0, 0, 0, 0), (100, 0, 0, 0), (600, c(32.0), 0, 0), (700, c(32.0), 0, 0), (1000, c(10.0), 0, 0)])
+        board = FakeBoard(traj)
+        mod = FakeSerialModule(board)
+        with mock.patch.object(encoder_reader, "serial", mod), mock.patch.object(tissue_model, "requests"):
+            r = EncoderStreamReader(port="FAKE")
+            r.connect()
+            board.advance(2)
+            r.poll()
+            tmp = tempfile.mkdtemp()
+            self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+            svc = EncoderService(os.path.join(tmp, "c.json"))
+            with svc.lock:
+                svc._apply_sample_locked(1, *board.encoders())
+            svc._connected = True
+            for j in ("Joint_YAW", "Joint_PITCH", "Linear_INS"):
+                svc.zero(j)
+            m = tissue_model.TissueResistanceModel()
+            m.apply_encoder_config(svc.config)
+            self.assertAlmostEqual(m.x_lung * 1000, 30.5)
+            max_x, seen_lung, end_lung = -99.0, False, None
+            with mock.patch.object(m, "_notify_lung"):
+                while board.now_ms < 1100:
+                    board.advance(2)
+                    for kind, p in r.poll():
+                        if kind != "DATA":
+                            continue
+                        step = m.step(p[0], p[1], p[2], p[3])
+                        max_x = max(max_x, step["x"] * 1000)
+                        seen_lung = seen_lung or m.lung_hit
+                        end_lung = m.lung_hit
+            self.assertAlmostEqual(max_x, 32.0, delta=0.1)
+            self.assertLessEqual(max_x, 33.0)
+            self.assertTrue(seen_lung)
+            self.assertFalse(end_lung)   # retracted to 10 mm
+
+
 # ------------------------------------------------------------------ python half of Python == JS parse
 def build_fixture():
     """Deterministic stream from the fake board (with faults) + Python parse results + Python kinematics for the node test."""

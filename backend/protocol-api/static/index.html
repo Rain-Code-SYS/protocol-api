@@ -1620,7 +1620,7 @@ function simSfx(phase){
   else if (phase === 'failed') simTone(140, 500, 'sawtooth');
 }
 function simAssess(r){   // คะแนนรวม + รายการข้อผิดพลาด/ข้อควรปรับของรอบนี้ (ใช้ทุกโหมด)
-  const P = simPose || {pleura_mm: 26, lung_mm: 34}, ok = r.phase === 'success', I = [], lim = simTimeLimit();
+  const P = simPose || {pleura_mm: 26.5, lung_mm: 30.5}, ok = r.phase === 'success', I = [], lim = simTimeLimit();
   const secs = r.t0 === null ? 0 : ((r.tEnd || performance.now()) - r.t0) / 1000, sp = simSpeedInfo(r.v);
   const range = Math.max(0.1, P.lung_mm - P.pleura_mm);
   const lungPct = r.why === 'lung' ? 0 : r.minGap === null ? null : Math.round(100 * Math.max(0, Math.min(1, r.minGap / range)));
@@ -1887,7 +1887,7 @@ function simRender(){
   const w = simCv.clientWidth, h = simCv.clientHeight;
   if (!w || !h) return;
   if (G.w !== w || G.h !== h) { G.renderer.setSize(w, h, false); G.camera.aspect = w / h; G.camera.updateProjectionMatrix(); G.w = w; G.h = h; }
-  const lm = p ? p.lung_mm : 34; if (Math.abs(G.lungMm - lm) > 0.5) simBuildLungs(lm);
+  const lm = p ? p.lung_mm : 30.5; if (Math.abs(G.lungMm - lm) > 0.5) simBuildLungs(lm);
   G.skin.visible = G.body.visible = simLayers.skin; G.ribs.visible = simLayers.ribs; G.lungs.visible = simLayers.lungs; G.zone.visible = simZone;
   const V = a => new THREE.Vector3(a[0], a[1], a[2]), T = simTarget, aligned = d && d.tilt <= SIM.tol;
   G.target.position.copy(V(T.S)); G.target.quaternion.setFromUnitVectors(V([0, 0, 1]), V(T.N));   // วง + เส้นประแนวตั้งฉากที่จุดเจาะ

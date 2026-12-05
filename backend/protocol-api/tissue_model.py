@@ -157,11 +157,11 @@ class TissueResistanceModel:
 
         # --- ระยะฟรีของเข็มและโซนปอด (หน่วย: เมตร) ---
         # แกนความลึก x = 0 คือ "ผิวหนังด้านบนสุดที่เข็มเริ่มแตะ"  (x < 0 = เข็มยังลอยอยู่ในอากาศ)
-        #   [ฟรีก่อนเจาะ 10 mm] → [ผิวหนัง..ทะลุเยื่อหุ้มปอด 26 mm] → [ฟรีหลังทะลุ 7 mm] → [ปอด]
+        #   [ฟรีก่อนเจาะ 10 mm] → [ผิวหนัง..ทะลุเยื่อหุ้มปอด 26 mm] → [ฟรีหลังทะลุ 4 mm] → [ปอด]
         self.needle_stroke = 0.044   # ระยะกดสูงสุดของเข็มจริง (44 mm วัดจากเครื่องจริง)
         # free_before: ใช้เป็นแค่ค่าตั้งต้นของ home_val ของ Linear (= -free_before = -10 mm ที่ hard stop) ไม่อยู่ในสูตรความลึกอีก
         self.free_before = -DEFAULT_HOME["Linear_INS"] / 1000.0
-        self.free_after = 0.007      # ระยะฟรีหลังทะลุเยื่อหุ้มปอด (7 mm) เกินจากนี้ = โดนปอด
+        self.free_after = 0.004      # ระยะฟรีหลังทะลุเยื่อหุ้มปอด (4 mm) เกินจากนี้ = โดนปอด
         self.cavity_friction = True  # True = ในช่วงฟรีหลังทะลุยังมีแรงเสียดทานจากผนังอก (ตามโมเดลเดิม)
         self.pulley_pd_mm = PULLEY_PD_MM   # D: Pulley PD (mm) ใช้คำนวณ linear_mm = theta*D/2
 
@@ -206,7 +206,7 @@ class TissueResistanceModel:
     # =========================================================================
     @property
     def x_lung(self):
-        """ความลึกที่เริ่มสัมผัสปอด = ทะลุเยื่อหุ้มปอดครบ (x_pleura + delta2 = 26.5 mm) + ระยะฟรี 7 mm = 33.5 mm"""
+        """ความลึกที่เริ่มสัมผัสปอด = ทะลุเยื่อหุ้มปอดครบ (x_pleura + delta2 = 26.5 mm) + ระยะฟรี 4 mm = 30.5 mm"""
         return self.x_pleura + self.delta2 + self.free_after
 
     def _validate_layout(self, x_p: float):

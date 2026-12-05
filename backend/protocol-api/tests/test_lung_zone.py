@@ -1,4 +1,5 @@
-"""ทดสอบระยะฟรีของเข็ม (ฮาร์ดสต็อป -10 mm ถึงผิว / หลังทะลุเยื่อหุ้มปอด 7 mm), ชั้นปอด (เริ่ม 33.5 mm) และ Trig Protocol 4 (lung_hit)"""
+"""ทดสอบระยะฟรีของเข็ม (ฮาร์ดสต็อป -10 mm ถึงผิว / หลังทะลุเยื่อหุ้มปอด 4 mm), ชั้นปอด (เริ่ม 30.5 mm) และ Trig Protocol 4 (lung_hit)"""
+import math
 import os
 import tempfile
 import unittest
@@ -7,7 +8,7 @@ from unittest import mock
 import requests
 
 from tests.helpers import load_schemas, offline_client
-from tissue_model import TissueResistanceModel
+from tissue_model import LINEAR_CPR, PULLEY_PD_MM, TissueResistanceModel
 
 MM = 0.001
 
@@ -35,15 +36,21 @@ class LayoutTests(unittest.TestCase):
     def test_default_distances(self):
         m = make_model()
         self.assertAlmostEqual(m.free_before, 10 * MM)           # = -DEFAULT_HOME["Linear_INS"] เท่านั้น (ไม่อยู่ในสูตรความลึก)
-        self.assertAlmostEqual(m.free_after, 7 * MM)
+        self.assertAlmostEqual(m.free_after, 4 * MM)
         self.assertAlmostEqual(m.x_pleura + m.delta2, 26.5 * MM)  # ผิว → ทะลุเยื่อหุ้มปอด = 25 + 1.5 mm (haptic_params)
-        self.assertAlmostEqual(m.x_lung, 33.5 * MM)             # เริ่มโดนปอด
-        self.assertLess(m.free_before + m.x_lung, m.needle_stroke)  # 43.5 mm < 44 mm
+        self.assertAlmostEqual(m.x_lung, 30.5 * MM)             # เริ่มโดนปอด
+        self.assertLess(m.free_before + m.x_lung, m.needle_stroke)  # 40.5 mm < 44 mm
 
     def test_lung_reachable_within_real_stroke(self):
         m = make_model()
         self.assertAlmostEqual(m.needle_stroke, 44 * MM)
-        self.assertGreater(m.needle_stroke - m.free_before, m.x_lung)   # ลึกสุด 34 mm > x_lung 33.5 mm
+        # measured on the real device: ~1727 counts x (pi*D/LINEAR_CPR) mm/count = ~43.0 mm stroke; minus 10 mm free travel
+        stroke_mm = 1727 * math.pi * PULLEY_PD_MM / LINEAR_CPR
+        max_reach = (stroke_mm - m.free_before / MM) * MM
+        self.assertAlmostEqual(max_reach, 33.0 * MM, delta=0.1 * MM)
+        self.assertLess(m.x_lung, max_reach)
+        self.assertLessEqual(m.x_lung, max_reach - 2 * MM)   # margin >= 2 mm (30.5 vs ~33.0)
+        self.assertGreater(m.needle_stroke - m.free_before, m.x_lung)
 
     def test_layout_exceeding_stroke_rejected(self):
         m = make_model()
@@ -69,7 +76,7 @@ class LayoutTests(unittest.TestCase):
     def test_depth_mapping(self):
         m = make_model()
         self.assertAlmostEqual(m.depth_from_linear_mm(-10.0), -10 * MM)   # x = linear_mm ตรงๆ ไม่มี free_before
-        for x in (-5 * MM, 0.0, 2 * MM, 26 * MM, 33.5 * MM):
+        for x in (-5 * MM, 0.0, 2 * MM, 26 * MM, 30.5 * MM):
             with self.subTest(x=x):
                 c = enc_for_depth(m, x)
                 self.assertAlmostEqual(m.pose(c, 0, 0)["depth_mm"], x / MM, places=3)
@@ -93,20 +100,20 @@ class FreeZoneForceTests(unittest.TestCase):
         m.cavity_friction = False
         self.assertEqual(m.calculate_f_total(30 * MM, 0.1, 30 * MM), 0.0)
 
-    def test_lung_force_starts_beyond_33_5mm(self):
+    def test_lung_force_starts_beyond_30_5mm(self):
         m = make_model()
         at_boundary = m.calculate_f_total(m.x_lung, 0.0, m.x_lung)
         self.assertEqual(at_boundary, 0.0)  # ยังไม่เกิน → ไม่มีแรงปอด (v=0 → ไม่มีเสียดทาน)
-        inside = m.calculate_f_total(34 * MM, 0.0, 34 * MM)
+        inside = m.calculate_f_total(31 * MM, 0.0, 31 * MM)
         self.assertAlmostEqual(inside, m.k_lung * 0.5 * MM)
 
     def test_lung_retract_uses_hysteresis(self):
         m = make_model()
         spring = m.k_lung * 0.5 * MM
         v = -0.05
-        pull = m.calculate_f_total(34 * MM, v, 34 * MM)
+        pull = m.calculate_f_total(31 * MM, v, 31 * MM)
         # ถอยเข็ม: แรงสปริงเหลือ gamma_lung เท่า + แรงเสียดทานขาออก
-        self.assertAlmostEqual(pull, m.gamma_lung * spring + m.f_fric_out(34 * MM, v))
+        self.assertAlmostEqual(pull, m.gamma_lung * spring + m.f_fric_out(31 * MM, v))
 
 
 class LungFlagTests(unittest.TestCase):
@@ -115,28 +122,28 @@ class LungFlagTests(unittest.TestCase):
             model._test_ts = getattr(model, "_test_ts", 0) + 10  # timestamp เดินหน้าทีละ 10 ms
             model.process_encoder(model._test_ts, enc_for_depth(model, x), 0, 0)
 
-    def test_threshold_between_33_and_34mm(self):
+    def test_threshold_between_30_4_and_30_6mm(self):
         m = make_model()
         with mock.patch.object(m, "_notify_lung") as notify:
-            self.run_depths(m, [-5 * MM, 10 * MM, 25 * MM, 33.4 * MM])
+            self.run_depths(m, [-5 * MM, 10 * MM, 25 * MM, 30.4 * MM])
             notify.assert_not_called()
             self.assertFalse(m.lung_hit)
-            self.run_depths(m, [33.6 * MM])
+            self.run_depths(m, [30.6 * MM])
             notify.assert_called_once_with(True)
             self.assertTrue(m.lung_hit)
 
     def test_sends_only_on_state_change_and_clears_on_retract(self):
         m = make_model()
         with mock.patch.object(m, "_notify_lung") as notify:
-            self.run_depths(m, [33.6 * MM, 33.8 * MM, 34 * MM])  # อยู่ในปอดต่อเนื่อง
+            self.run_depths(m, [30.6 * MM, 31 * MM, 32 * MM])  # อยู่ในปอดต่อเนื่อง
             self.assertEqual(notify.call_args_list, [mock.call(True)])
-            self.run_depths(m, [30 * MM, 20 * MM])  # ถอยออก
+            self.run_depths(m, [28 * MM, 20 * MM])  # ถอยออก
             self.assertEqual(notify.call_args_list, [mock.call(True), mock.call(False)])
 
     def test_reset_clears_flag_for_api(self):
         m = make_model()
         with mock.patch.object(m, "_notify_lung") as notify:
-            self.run_depths(m, [34 * MM])
+            self.run_depths(m, [32 * MM])
             notify.reset_mock()
             m.reset_state()
             notify.assert_called_once_with(False)

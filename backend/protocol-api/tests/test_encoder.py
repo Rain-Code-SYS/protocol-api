@@ -416,7 +416,7 @@ class ProcessEncoderTests(unittest.TestCase):
         with mock.patch.object(m, "_notify_lung") as notify:
             m.process_telemetry(make_line(m, slider_counts_for_depth(m, 30 * MM), 1000))
             self.assertFalse(m.lung_hit)
-            m.process_telemetry(make_line(m, slider_counts_for_depth(m, 34 * MM), 1010))   # เกิน x_lung 33.5 mm (ลึกสุดที่ไปถึงได้ 34 mm)
+            m.process_telemetry(make_line(m, slider_counts_for_depth(m, 32 * MM), 1010))   # เกิน x_lung 30.5 mm (ลึกสุดที่ไปถึงได้ ~33 mm)
             self.assertTrue(m.lung_hit)
             notify.assert_called_once_with(True)
 

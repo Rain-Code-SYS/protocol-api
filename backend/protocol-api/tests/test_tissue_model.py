@@ -92,7 +92,7 @@ class HapticConstantsTests(unittest.TestCase):
         self.assertAlmostEqual(m.x_pleura, 0.025)
         self.assertAlmostEqual(m.delta1, 0.0015)
         self.assertAlmostEqual(m.delta2, 0.0015)
-        self.assertAlmostEqual(m.x_lung, 0.0335)
+        self.assertAlmostEqual(m.x_lung, 0.0305)
         self.assertEqual(m.pulley_pd_mm, PULLEY_PD_MM)
         self.assertAlmostEqual(m.free_before, 0.010)   # = -home_val ของ Linear
 
@@ -270,7 +270,7 @@ class DepthFormulaTests(unittest.TestCase):
         p = m.pose(0, -400, 200)     # enc3 = yaw 45 deg, enc2 = pitch 90 deg (pitch invert: counts DEcrease when bending down)
         self.assertAlmostEqual(p["yaw_deg"], 45.0)
         self.assertAlmostEqual(p["pitch_deg"], 90.0)
-        self.assertAlmostEqual(p["lung_mm"], 33.5)
+        self.assertAlmostEqual(p["lung_mm"], 30.5)
         self.assertAlmostEqual(p["pleura_mm"], 26.5)
 
     def test_invert_flips_direction(self):
