@@ -163,7 +163,7 @@
 
     /** วงตัดของปอดข้างหนึ่ง (sd = +1 ซ้าย, -1 ขวา) สำหรับ tubeGeo: ผนังด้านนอกลึกจากผิว inset เมตร แต่ไม่ล้ำออกนอกกรงซี่โครง
      *  และหลบมีเดียสตินัม (หัวใจ/หลอดเลือดใหญ่/หลอดลม) คืน {rings: [[x,y,z],...][], apex, base} */
-    lungRings(sd, inset, nRings, nPts) {
+    lungRings(sd, inset, nRings, nPts, recede) {
       const NR = nRings || 18, NP = nPts || 44, a0 = 0.14;
       const {apex, base} = this.lungExtent();
       const zc = (apex + base) / 2, h = (apex - base) / 2, rings = [];
@@ -174,7 +174,7 @@
         for (let j = 0; j <= NP; j++) {
           const f = j / NP;
           const th = sd < 0 ? Math.PI + a0 + (Math.PI - 2 * a0) * f : Math.PI - a0 - (Math.PI - 2 * a0) * f;
-          const r = Math.min(this.skinRadius(z, th) - inset, this.innerRadius(z, th) - LUNG_WALL_MARGIN);
+          const r = Math.min(this.skinRadius(z, th) - inset, this.innerRadius(z, th) - LUNG_WALL_MARGIN) - (recede || 0);   // recede = ปอดแฟบ: ผิวปอดถอยเข้าในจากผนังอก (เมตร)
           let x = c[0] + r * Math.cos(th), y = c[1] + r * Math.sin(th);
           y = sd > 0 ? Math.max(y, c[1] + mL + MED_MARGIN) : Math.min(y, c[1] + mR - MED_MARGIN);
           pts.push([x, y]);

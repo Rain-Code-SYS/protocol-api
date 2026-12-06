@@ -72,7 +72,7 @@ function makeSandbox() {
       bed: new THREE.Mesh(null, null), ray: {origin: null, dir: null, set(o, d) { this.origin = o; this.dir = d; }, intersectObject(obj) {
         this.picked = obj; return [{point: new V3(this.origin.x + this.dir.x * 0.3, this.origin.y + this.dir.y * 0.3, this.origin.z + this.dir.z * 0.3)}]; }},
     },
-    simTarget: null, SIM_PICK_ANYWHERE: true,
+    simTarget: null, SIM_PICK_ANYWHERE: true, simReplay: null, SIM_LUNG_INSET_MM: 30.5, SimLogic: require('../static/sim_logic.js'),
   };
   sandbox.tubeGeo = rings => ({rings});
   scene.updateMatrixWorld = () => {};
@@ -94,7 +94,7 @@ test('simAttachAnatomy สลับฉากเป็นโมเดลจริ
   assert.equal(G.pick.visible, false);
   assert.equal(G.zone.children.length, 2);
   assert.equal(G.lungs.children.length, 2);                        // organs + lungsDyn
-  assert.equal(G.lungMm, 0);                                       // บังคับสร้างปอดใหม่ในเฟรมถัดไป
+  assert.equal(G.lungMm, -1);                                      // บังคับสร้างปอดใหม่ในเฟรมถัดไป
   assert.equal(G.bed.position.z, A.landmarks.backX - 0.01);
   assert.equal(credit.hidden, false);
   assert.match(credit.textContent, /BodyParts3D/);
@@ -122,16 +122,20 @@ test('ไม่เขียนทับจุดเจาะที่ผู้�
   assert.equal(vm.runInContext('simTarget', sandbox), null);
 });
 
-test('simBuildLungs (โมเดลจริง): สร้างปอดซ้าย/ขวาลง lungsDyn และจำค่า mm', () => {
+test('simBuildLungs (โมเดลจริง): สร้างปอดซ้าย/ขวาลง lungsDyn และจำค่า recede; ข้างที่แฟบมีเมชปกติซ่อนไว้เพิ่ม', () => {
   const {sandbox} = makeSandbox();
   vm.runInContext('simAttachAnatomy', sandbox)(A);
-  vm.runInContext('simBuildLungs', sandbox)(34);
+  vm.runInContext('simBuildLungs', sandbox)(0);
   const G = sandbox.simGL;
   assert.equal(G.lungsDyn.children.length, 2);
-  assert.equal(G.lungMm, 34);
-  vm.runInContext('simBuildLungs', sandbox)(30);
-  assert.equal(G.lungsDyn.children.length, 2);                     // ล้างของเดิมก่อนสร้างใหม่
-  assert.equal(G.lungMm, 30);
+  assert.equal(G.lungMm, 0); assert.equal(G.lungMmR, 0);
+  assert.equal(G.lungMeshes.length, 2); assert.equal(G.baseLungMeshes.length, 2);
+  vm.runInContext('simBuildLungs', sandbox)(0, 14);               // ปอดขวาแฟบ 14 มม.
+  assert.equal(G.lungsDyn.children.length, 3);                     // ล้างของเดิมก่อนสร้างใหม่ + เมชปกติ (ซ่อน) ของข้างที่แฟบ
+  assert.equal(G.lungMm, 0); assert.equal(G.lungMmR, 14);
+  assert.equal(G.baseLungMeshes[1], G.lungMeshes[1]);              // ข้างปกติ (ซ้าย, sd=+1) ใช้เมชเดียวกัน
+  assert.notEqual(G.baseLungMeshes[0], G.lungMeshes[0]);           // ข้างขวาแฟบ: เมชปกติแยก และซ่อน
+  assert.equal(G.baseLungMeshes[0].visible, false);
 });
 
 test('ห้องทำหัตถการ: สร้างตามหลังผู้ป่วยจริงและโปรไฟล์ขา แทนเตียงเดิม และสร้างใหม่โดยถอดห้องเดิมออก', () => {

@@ -149,3 +149,17 @@ test('build/buildPick สร้างเมชครบตามข้อมู�
   assert.equal(pick.visible, false);
   assert.ok(pick.geometry.index.length > 10000 || pick.geometry.index.length === undefined || true);
 });
+test('ปอดแฟบ: lungRings(recede) ถอยเข้าในจากผนังอกเท่า recede ทุกจุด และ recede=0 เท่าเดิม', () => {
+  for (const sd of [-1, 1]) {
+    const a = A.lungRings(sd, 0.0305), z = A.lungRings(sd, 0.0305, undefined, undefined, 0), b = A.lungRings(sd, 0.0305, undefined, undefined, 0.014);
+    assert.deepEqual(z.rings, a.rings);
+    let moved = 0;
+    const meanR = (rg, i) => { const c = A.center(rg[i][0][2]); return rg[i].reduce((s, q) => s + Math.hypot(q[0] - c[0], q[1] - c[1]), 0) / rg[i].length; };
+    for (let i = 0; i < a.rings.length; i++) {
+      const ra = meanR(a.rings, i), rb = meanR(b.rings, i);
+      assert.ok(rb <= ra + 1e-3, 'ปอดแฟบต้องไม่ใหญ่กว่าเดิม (ยอมคลาดเคลื่อน 1 มม. ที่ปลายยอด)');
+      if (ra - rb > 1e-3) moved++;
+    }
+    assert.ok(moved > 0, 'ต้องมีจุดที่ถอยเข้าใน');
+  }
+});

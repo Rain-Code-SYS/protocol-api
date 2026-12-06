@@ -165,3 +165,17 @@ Definition of Done / verification:
 - free_after 4 mm (was 8, then 7): measured full push reaches ~33.0 mm depth (stroke ~1727 counts x 0.02488 mm/count = ~43.0 mm, minus 10 mm free travel before skin), so the lung zone (x_lung = 25 + 1.5 + 4 = **30.5 mm**) is reachable with ~2.5 mm margin; user decision. (With 7 mm, x_lung = 33.5 mm was never hit by a full push.)
 - `needle_stroke` stays 0.044 and `_validate_layout` is unchanged (10 + 26.5 + 4 = 40.5 < 44; valid iff free_after < 7.5 mm). Thresholds 4/12/25/1.5 and all cpr unchanged.
 - Applied in tissue_model.py and static/haptic_model.js (`free_after = 0.004`); haptic_vectors.json regenerated (sweep limited to 33 mm). Tests: test_lung_zone (max reachable ~33.0 mm computed from cpr/D, x_lung <= max_reach - 2 mm; Python + haptic_model.test.js), test_e2e_fake_board.test_full_push_enters_lung_zone (fake board pushes to 32 mm -> lung_hit).
+
+## 16. Simulation realism (branch feat/sim-realism)
+ตรรกะล้วนอยู่ใน `static/sim_logic.js` (เทสต์: `tests/sim_logic.test.js`, `tests/sim_step.test.js`)
+1. **ตัวคูณการแทง (gain)** — ค่าเริ่มต้น 1.6 ปรับ 1.0–3.0 ที่ Settings (localStorage `sim.gain`) คูณเฉพาะส่วนที่เข็มเข้าตัว (ระยะ > 0)
+   ใช้แค่ฝั่งภาพ/ตัดสินรอบ **firmware ไม่รู้จัก gain** (แรงคิดจากระยะจริง) จึงเลือก 1.6 ให้ตรงกับจุดเจาะตั้งต้น: เยื่อหุ้มปอดใน firmware ทะลุที่ ~26.5 มม. × 1.6 ≈ 42 มม. = ตำแหน่งเยื่อหุ้มปอดในเมชปอดจริงที่จุดนั้น
+   ถ้าเปลี่ยนจุดเจาะ/ท่าคนไข้ ความหนาผนังอกต่างกัน แรงที่รู้สึกกับภาพจะคลาดเคลื่อนได้ (แก้จริงต้องแก้ firmware ให้รับค่าเกณฑ์ชั้นจาก host)
+2. **ความลึกตั้งฉากผิว** — `xp = x·cos(tilt)` (tilt = มุมจากแนวตั้งฉากผิว) ใช้กับเกณฑ์ชั้นเนื้อเยื่อ, ลิมิตการเอียง, ความลึกที่บันทึก (`depth_mm`) และตัวเลขที่แสดง; การแตะผิว/ถอยพ้นผิวยังใช้ระยะตามแกนเข็ม
+3. **ชนเมชปอดจริง** — ยิงรังสีจากจุดเจาะตามแกนเข็มกับเมชปอดในฉาก (`simRay`): ผิวปอด = จุดชน, เยื่อหุ้มปอด = หน้าผิวปอดปกติเท่าช่องว่างของโมเดลแรง (lung_mm − pleura_mm = 4 มม. ตามแกนเข็ม)
+   ไม่มีฉาก 3D (หรือหน้าซ่อน) ใช้ระนาบแทน; เข็มที่พลาดปอดทั้งหมดไม่ชนปอด (ยังมีเยื่อหุ้มปอดแบบระนาบ)
+4. **เคสสุ่มต่อรอบ** — ข้างที่ป่วย (ซ้าย/ขวา), ชนิด (น้ำ/ลม), % ปอดแฟบ 20–80 → ผิวปอดข้างนั้นถอยเข้าในจากผนังอก `recede = %·24 มม.` (`anatomy.lungRings(..., recede)`)
+   เจาะข้างที่ไม่ป่วย = ล้มเหลว (`iSide`); เปลี่ยนจุดเจาะในรอบเดิมไม่สุ่มเคสใหม่ บันทึก `case` ลงผลรอบ
+5. **Replay** — บันทึกท่าเข็มทั้งรอบ (≤ 20 Hz, ตัดเฟรมซ้ำ, ≤ 12,000 เฟรม) เป็น JSON `{v:1, kind:'needle-replay', gain, target, case, result, frames:[[t_ms, yaw, pitch, depth_raw_mm]]}`
+   เก็บในตาราง `replays` ต่อบัญชี (`POST/GET/DELETE /replays`, ล่าสุด 100 รายการ/คน, ≤ 1.5 MB/ไฟล์) ผูกกับผลรอบด้วย `replay_id`
+   เล่นซ้ำจากปุ่ม View ใน History, "ดู Replay รอบนี้" ในหน้า Simulation หรือเปิดไฟล์ `.json` เอง (ตัวเล่นรันตรรกะ/ฉากเดียวกับตอนทำจริง จึงเลื่อนไปเวลาใดก็ได้)

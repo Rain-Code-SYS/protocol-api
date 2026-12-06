@@ -302,6 +302,14 @@ td.empty{text-align:center;color:var(--muted);padding:28px 12px;white-space:norm
 .sim-perf [hidden],.sim-stage [hidden]{display:none!important}
 .pills label.dis{opacity:.45;cursor:not-allowed}.pills label.dis span{pointer-events:none}
 .sim-zn{font-size:.78rem;color:#4a6683;padding:2px 0 0}
+.sim-case{font-size:.82rem;color:#17324a;background:#eef5fc;border:1px solid #d3e0ee;border-radius:10px;padding:6px 10px;margin:8px 0}
+.sim-case b{display:block;font-size:.78rem;color:#4a6683}
+.sim-replay{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center;max-width:calc(100% - 24px);padding:8px 12px;border-radius:12px;background:rgba(240,247,255,.96);color:#17324a;font-size:.85rem;z-index:6}
+.sim-replay[hidden]{display:none}
+.sim-replay input[type=range]{width:min(320px,40vw)}
+.sim-replay b{font-variant-numeric:tabular-nums}
+.gain-row{display:flex;align-items:center;gap:10px;margin-top:10px}
+.gain-row input[type=number]{width:84px}
 .sim-fb{background:#fff;border:1px solid #d3e0ee;border-radius:10px;padding:8px 10px;margin:8px 0}
 .sim-fb h3{margin:0 0 6px;font-size:.95rem}
 .sim-fb .fbi{font-size:.82rem;line-height:1.35;padding:5px 8px;margin:4px 0;border-radius:8px;border-left:4px solid}
@@ -459,14 +467,23 @@ td.empty{text-align:center;color:var(--muted);padding:28px 12px;white-space:norm
           <div class="prow"><span data-i18n="simSpeedLbl">Steady insertion speed</span><i class="sim-badge simMode"></i><b id="simSpeed">&ndash;</b></div>
           <div class="sim-zn" id="simZoneNote"></div>
         </div>
+        <div class="sim-case" id="simCase" hidden></div>
         <div class="sim-chip" id="simChip"></div>
         <div class="sim-fb" id="simFb" hidden></div>
         <div class="sim-row" id="simTimeRow" hidden><span id="simTimeLbl" data-i18n="simTimeLbl">Time</span><b id="simTime">&ndash;</b></div>
         <div class="sim-row" id="simTiltRow"><span data-i18n="simTilt">Tilt from perpendicular</span><b id="simTilt">&ndash;</b></div>
-        <div class="actions"><span class="status" id="simNote"></span><button type="button" class="mini pri" id="simReset" data-i18n="simReset">Reset attempt</button></div>
+        <div class="actions"><span class="status" id="simNote"></span><button type="button" class="mini" id="rpLast" data-i18n="rpLast" hidden>Watch replay</button><button type="button" class="mini" id="rpOpen" data-i18n="rpOpen">Open replay file</button><input type="file" id="rpFile" accept=".json,application/json" hidden><button type="button" class="mini pri" id="simReset" data-i18n="simReset">Reset attempt</button></div>
       </div>
       <div class="sim-hint" id="simHint"></div><div class="sim-mtx" id="simMtx"></div>
       <div class="sim-live" id="simLive" hidden></div>
+      <div class="sim-replay" id="simReplayBar" hidden>
+        <button type="button" class="mini" id="rpPlay">&#9654;</button>
+        <input type="range" id="rpSeek" min="0" max="1000" value="0" aria-label="Replay position">
+        <b id="rpTime">0.0 / 0.0 s</b>
+        <select id="rpSpeed" aria-label="Replay speed"><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option><option value="4">4x</option></select>
+        <button type="button" class="mini" id="rpSave" data-i18n="rpSave">Download JSON</button>
+        <button type="button" class="mini pri" id="rpClose" data-i18n="rpClose">Close replay</button>
+      </div>
       <div class="sim-coach" id="simCoach" hidden><h3 id="coachTitle"></h3><ol id="coachList"></ol><p class="cnote" id="coachNote"></p><div class="cact"><button type="button" class="mini" id="coachTour"></button><button type="button" class="mini pri" id="coachGo"></button></div></div>
       <button type="button" class="sim-fs" id="simFs" title="Fullscreen">&#9974;</button>
       <div class="sim-tools" id="simTools"><b data-i18n="tbTitle">Toolbar</b>
@@ -541,6 +558,11 @@ td.empty{text-align:center;color:var(--muted);padding:28px 12px;white-space:norm
       </div>
     </fieldset>
   </div>
+  <section class="card" aria-labelledby="gainTitle">
+    <h2 id="gainTitle" data-i18n="gainT">Simulation needle travel</h2>
+    <div class="gain-row"><label for="simGain" data-i18n="gainL">Travel multiplier</label><input type="number" id="simGain" min="1" max="3" step="0.1"><span id="gainShow"></span></div>
+    <p class="sett-hint" data-i18n="gainHint"></p>
+  </section>
   <section class="card enc" aria-labelledby="encTitle">
     <h2 id="encTitle" data-i18n="eTitle">Encoder &amp; mechanism monitor</h2>
     <div class="enc-conn">
@@ -575,6 +597,7 @@ td.empty{text-align:center;color:var(--muted);padding:28px 12px;white-space:norm
 <script src="/static/anatomy.js"></script>
 <script src="/static/procedure_room.js"></script>
 <script src="/static/skin_window.js"></script>
+<script src="/static/sim_logic.js"></script>
 <script>
 // Trig Protocol (1): INT, bit layout 0b AA DD C MM  (Age | Difficulty | Case | Mode)
 const ORDER = ['age','diff','kase','mode'];
@@ -649,6 +672,7 @@ const I18N = {
   kSucc:'Success rate',kTime:'Avg. session time',kAcc:'Overall accuracy',kLat:'Latest score',past:'Past training sessions',thDate:'Date',thProc:'Procedure',
   thMode:'Training mode',thScore:'Score',thAct:'Actions',demo:'Sample data, for layout preview only',pass:'Pass: score ≥',noData:'No data yet',
   emptyRows:'No training sessions yet. Completed sessions will appear here.',week:'Week',view:'View',viewT:'Session details are not built yet',mU:'m',sU:'s',
+  gainT:'Simulation needle travel',gainL:'Travel multiplier',gainHint:'Multiplies how far the needle goes into the body on screen (only the part past the skin). Use more than 1 when the real stroke is too short to reach the tissue layers. The device force still follows the real travel, so feel and picture drift apart when this is not 1.',caseT:'This patient: ',caseEff:'fluid',casePneu:'air',sideL:'left',sideR:'right',caseLine:'{0} in the {1} pleural space, lung collapsed ~{2}%',caseDepth:'On that side the lung surface sits ~{0} mm deeper than normal, so the needle can go about {0} mm further before it touches the lung.',simWrongSide:'Wrong side: the fluid/air is on the {0}.',iSide:'The needle went into the healthy side. This patient has the problem on the {0}.',rpWatch:'Watch replay',rpSave:'Download JSON',rpClose:'Close replay',rpLast:'Watch replay',rpOpen:'Open replay file',rpBad:'This replay file cannot be opened.',
   sTitle:'Settings',sTheme:'Appearance',thSys:'Use device setting',thLight:'Light',thDark:'Dark',thHint:'Use device setting follows your computer’s light or dark mode.',sLang:'Language',eTitle:'Encoder & mechanism monitor',eHint:'Needs the FastAPI backend (main.py). Only one program can open the serial port (2,000,000 baud), so close serial_bridge or the debugger before connecting. Set Zero saves immediately: put the mechanism in a known pose, type what that pose is in real life (Zero = real value) and press Set Zero. Linear: pull the needle back to the hard stop and set Zero = -10 mm.',ePort:'Port',eNoBytes:'Nothing received from this port. Check that it is the STM32’s port (not another COM), the baud rate is 2000000, and the firmware is sending DATA lines.',eBadLines:'Receiving lines but cannot read them (expected DATA;ts;enc1;enc2;enc3;force_mN;volt_mV;dac;duty_x10;pwm). Last line:',eLost:'Data stopped arriving. Check the cable and the board.',ePortPick:'Select port',eNoPort:'No serial port found',ePortRefresh:'Refresh ports',ePortNone:'Select a port first',eConnect:'Connect',eDisc:'Disconnect',eConnecting:'Connecting…',eOn:'Connected',eStale:'Connected, no data yet',eOff:'Not connected',eApiErr:'Cannot reach the backend (is main.py running on :8000?)',eJoint:'Joint',eEnc:'Encoder',eAct:'Action',eLive:'Live net (raw)',eZero:'Set Zero',eSave:'Save encoder settings',eSaved:'Encoder settings saved',eZeroed:'Zeroed at',eYaw:'Yaw (Z)',ePitch:'Pitch (Y)',eLinear:'Linear (INS)',eCpr:'CPR',eOffset:'Offset',eHome:'This zero = real value (° / mm)',eInvert:'Invert',eValue:'Value',eCprErr:'CPR must be a whole number, 1 or more',eNumErr:'Offset and zero value must be numbers',eZeroReply:'Zeroed: offset {0}, zero = {1}, now reads {2}',eHelp:'Pitch is measured from the vertical Z axis (needle parallel to the ground = 90°). Yaw rotates about the Z axis. Positive direction follows the formula (net = raw - offset, tick Invert to flip an axis). Linear: zero at the hard stop = -10 mm, depth 0 = skin surface, positive = deeper. In the drawing the needle tip points toward -y.',eSendV:'Send voltage back to the board (normally off — the firmware controls force by itself)',eTel:'Live from board',eForce:'Force',eVolt:'Voltage',eDac:'DAC',eDuty:'Duty',ePwm:'PWM',eRtt:'RTT',eFwZero:'Server is set for patched firmware (FIRMWARE_ZERO_ENC=1): Set Zero on Linear sends ZERO_ENC;counts to the board.',eRezero:'Board was reset — please Set Zero again',eIso:'Isometric',eTop:'Top (XY)',eSide:'Side (YZ)',simTitle:'Simulation',simExit:'Exit',simPerf:'Performance & Suggestions',simAngle:'Insert angle score',simTilt:'Tilt from perpendicular',simReset:'Reset attempt',simIdle:'Hold the needle perpendicular to the skin',simAligned:'Perpendicular – ready to insert',simIn:'Inserting…',simOk:'Success – needle in the pleural space',simFail:'Failed – needle hit the lung',simOff:'Encoder not streaming: connect it in Settings',simApi:'Cannot reach the backend (main.py :8000)',simSaved:'Result saved to History',simSaveErr:'Could not save the result',tbTitle:'Toolbar',tPointer:'Pointer',tOrbit:'Camera Orbit',tZoom:'Zoom',tNeedle:'Needle',tLayers:'Layers',tMeasure:'Measure',tZone:'Highlight',tUndo:'Undo',tRedo:'Redo',lSkin:'Skin',lRibs:'Ribs',lLungs:'Lungs',setTitle:'Settings',sSfx:'SFX On/Off',sFf:'Force Feedback',sDiff:'Difficulty',dEasy:'Easy',dMed:'Medium',dHard:'Hard',mPleura:'to pleura',mLung:'to lung',simNo3d:'3D view needs three.js (internet connection to cdnjs.cloudflare.com)',simOffSite:'Choose the puncture point in the 4th–6th intercostal space, anterior to the mid-axillary line (press Highlight to see the zone)',simWrongSite:'Failed – wrong site (use the 4th–6th intercostal space, anterior to the mid-axillary line)',simPickHint:'Pointer: click anywhere on the chest to choose the puncture point (press Highlight to see the correct zone \u2013 other points will fail)',rateLbl:'Success Rate',accLbl:'Session accuracy',simHist:'History & Analytics',spGood:'Steady',spPractice:'Needs practice',simLungLbl:'Avoid lung',simSpeedLbl:'Steady insertion speed',simFromLast:'from last attempt'},
  th:{cSoon:'เร็วๆ นี้',aSub:'ประวัติและพัฒนาการของคุณจะถูกเก็บไว้ในบัญชีของคุณเอง',eNoWebSerial:'เบราว์เซอร์นี้อ่านบอร์ดผ่าน USB ไม่ได้ กรุณาใช้ Chrome หรือ Edge บนคอมพิวเตอร์ (เว็บต้องเป็น HTTPS หรือ localhost)',eWsOpenErr:'เปิดพอร์ตไม่ได้ (อาจมีโปรแกรมอื่นใช้อยู่)', eWsNoBytes:'เปิดพอร์ตได้แล้ว แต่บอร์ด "ไม่ได้ส่งข้อมูลมาเลย" ให้เช็ก: เฟิร์มแวร์กำลังรันอยู่ไหม (กด Reset บนบอร์ด), ใช้ UART ที่ต่อกับ ST-Link VCP หรือเปล่า, baud = 2000000', eWsBadFmt:'มีข้อมูลเข้ามา แต่รูปแบบไม่ตรง DATA;ts;enc1;enc2;enc3;force;volt;dac;duty;pwm (10 ฟิลด์) บรรทัดล่าสุดที่เห็น:', eWsGood:'กำลังรับข้อมูลจากบอร์ด:', eWsBytes:'ไบต์', eWsOkLines:'บรรทัดที่ใช้ได้',eWsLost:'การเชื่อมต่อ USB หลุด',simFfOn:'แรงสะท้อนกลับทำงาน',simFfNeed:'แรงสะท้อนกลับต้องเชื่อมต่อบอร์ดที่ Settings ก่อน',aEmail:'อีเมล',aLoginId:'อีเมลหรือชื่อผู้ใช้',aEmailErr:'กรุณากรอกอีเมลให้ถูกต้อง',aEmailTaken:'อีเมลนี้สมัครไว้แล้ว กรุณาเข้าสู่ระบบแทน',aUser:'ชื่อผู้ใช้ (ชื่อที่แสดง)',aPass:'รหัสผ่าน',aPass2:'ยืนยันรหัสผ่าน',aLogin:'เข้าสู่ระบบ',aReg:'สมัครสมาชิก',aToReg:'ยังไม่มีบัญชี? สมัครสมาชิก',aToLogin:'มีบัญชีแล้ว? เข้าสู่ระบบ',aLogout:'ออกจากระบบ',aAs:'เข้าสู่ระบบเป็น',aBad:'อีเมล/ชื่อผู้ใช้ หรือรหัสผ่านไม่ถูกต้อง',aTaken:'ชื่อผู้ใช้นี้ถูกใช้แล้ว กรุณาเลือกชื่ออื่น',aLocked:'ใส่รหัสผ่านผิดหลายครั้ง รอสักครู่แล้วลองใหม่',aUserErr:'ชื่อผู้ใช้ 3–32 ตัว ใช้ได้เฉพาะ a-z 0-9 _ . -',aPassErr:'รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร',aMismatch:'รหัสผ่านไม่ตรงกัน',aExpired:'หมดเวลาเข้าสู่ระบบ กรุณาเข้าสู่ระบบอีกครั้ง',aWait:'กำลังเชื่อมต่อ backend…',aBusy:'กรุณารอสักครู่…',home:'หน้าแรก',dash:'แดชบอร์ด',hist:'ประวัติ',mods:'โมดูล',sett:'การตั้งค่า',prof:'โปรไฟล์ผู้เรียน',soon:'ยังไม่เปิดให้ใช้งาน',
   dTitle:'เลือกโมดูลการฝึก',dSub:'เลือกหัตถการ แล้วกดปุ่ม “เริ่มโมดูล”',lvlMid:'ระดับกลาง',lvlAdv:'ระดับสูง',go:'เริ่มโมดูล →',
@@ -661,6 +685,7 @@ const I18N = {
   kSucc:'อัตราผ่านเกณฑ์',kTime:'เวลาฝึกเฉลี่ย',kAcc:'ความแม่นยำโดยรวม',kLat:'คะแนนล่าสุด',past:'ประวัติการฝึก',thDate:'วันที่',thProc:'หัตถการ',
   thMode:'โหมดการฝึก',thScore:'คะแนน',thAct:'การดำเนินการ',demo:'ข้อมูลตัวอย่างสำหรับดูหน้าตาเท่านั้น',pass:'ผ่านเมื่อคะแนน ≥',noData:'ยังไม่มีข้อมูล',
   emptyRows:'ยังไม่มีประวัติการฝึก เมื่อฝึกเสร็จแล้วรายการจะแสดงที่นี่',week:'สัปดาห์',view:'ดู',viewT:'ยังไม่มีหน้ารายละเอียดของแต่ละครั้ง',mU:' นาที',sU:' วินาที',
+  gainT:'ระยะการแทงในโปรแกรม',gainL:'ตัวคูณระยะแทง',gainHint:'คูณระยะที่เข็มเข้าตัวบนจอ (เฉพาะส่วนที่ลึกกว่าผิว) ใช้ค่ามากกว่า 1 เมื่อระยะชักจริงสั้นเกินไปจนไม่ถึงชั้นเนื้อเยื่อ แรงจากอุปกรณ์ยังคิดจากระยะจริง ถ้าไม่ใช่ 1 ความรู้สึกกับภาพจะเริ่มไม่ตรงกัน',caseT:'ผู้ป่วยรายนี้: ',caseEff:'มีน้ำ',casePneu:'มีลม',sideL:'ซ้าย',sideR:'ขวา',caseLine:'{0}ในโพรงเยื่อหุ้มปอดข้าง{1} ปอดแฟบประมาณ {2}%',caseDepth:'ปอดข้างนั้นแฟบ ผิวปอดอยู่ลึกกว่าปกติประมาณ {0} มม. เข็มจึงแทงลึกขึ้นได้อีกราว {0} มม. ก่อนถึงปอด',simWrongSide:'เจาะผิดข้าง: ข้างที่มีน้ำ/ลมคือข้าง{0}',iSide:'เข็มเข้าข้างที่ปกติ ผู้ป่วยรายนี้ผิดปกติที่ข้าง{0}',rpWatch:'ดู Replay',rpSave:'ดาวน์โหลด JSON',rpClose:'ปิด Replay',rpLast:'ดู Replay รอบนี้',rpOpen:'เปิดไฟล์ Replay',rpBad:'เปิดไฟล์ Replay นี้ไม่ได้',
   sTitle:'การตั้งค่า',sTheme:'ธีมการแสดงผล',thSys:'ตามอุปกรณ์',thLight:'สว่าง',thDark:'มืด',thHint:'“ตามอุปกรณ์” คือใช้โหมดสว่างหรือมืดตามที่ตั้งไว้ในเครื่องของคุณ',sLang:'ภาษา',eTitle:'เอนโค้ดเดอร์และภาพกลไก',eHint:'ต้องเปิด FastAPI backend (main.py) ไว้ และพอร์ต Serial (2,000,000 baud) เปิดได้ทีละโปรแกรม ให้ปิด serial_bridge หรือ debugger ก่อนกดเชื่อมต่อ ค่า Set Zero บันทึกทันที: จัดกลไกให้อยู่ท่าที่รู้ค่า ใส่ค่าของท่านั้นในชีวิตจริง (ศูนย์นี้ = กี่ องศา/มม.) แล้วกด ตั้งศูนย์ Linear ให้ดึงเข็มถอยสุดจนชน hard stop แล้วตั้งศูนย์ = -10 mm',ePort:'พอร์ต',eNoBytes:'ไม่ได้รับข้อมูลอะไรเลยจากพอร์ตนี้ ตรวจว่าเป็นพอร์ตของ STM32 (ไม่ใช่ COM อื่น) baud เป็น 2000000 และเฟิร์มแวร์กำลังส่งข้อมูลอยู่',eBadLines:'ได้รับบรรทัดแล้วแต่อ่านไม่ออก (ต้องเป็น DATA;ts;enc1;enc2;enc3;force_mN;volt_mV;dac;duty_x10;pwm) บรรทัดล่าสุด:',eLost:'ข้อมูลหยุดมา ตรวจสายและบอร์ด',ePortPick:'เลือกพอร์ต',eNoPort:'ไม่พบพอร์ต Serial',ePortRefresh:'รีเฟรชรายชื่อพอร์ต',ePortNone:'เลือกพอร์ตก่อน',eConnect:'เชื่อมต่อ',eDisc:'ตัดการเชื่อมต่อ',eConnecting:'กำลังเชื่อมต่อ…',eOn:'เชื่อมต่อแล้ว',eStale:'เชื่อมต่อแล้ว แต่ยังไม่มีข้อมูล',eOff:'ยังไม่ได้เชื่อมต่อ',eApiErr:'เชื่อมต่อ backend ไม่ได้ (เปิด main.py ที่พอร์ต 8000 แล้วหรือยัง?)',eJoint:'ข้อต่อ',eEnc:'เอนโค้ดเดอร์',eAct:'การทำงาน',eLive:'ค่าสุทธิ (ดิบ)',eZero:'ตั้งศูนย์',eSave:'บันทึกค่าเอนโค้ดเดอร์',eSaved:'บันทึกค่าเอนโค้ดเดอร์แล้ว',eZeroed:'ตั้งศูนย์ที่',eYaw:'Yaw (Z)',ePitch:'Pitch (Y)',eLinear:'Linear (INS)',eCpr:'CPR',eOffset:'Offset',eHome:'ศูนย์นี้ = กี่ องศา/มม. ในชีวิตจริง',eInvert:'กลับทิศ',eValue:'ค่า',eCprErr:'CPR ต้องเป็นจำนวนเต็ม 1 ขึ้นไป',eNumErr:'Offset และค่าศูนย์ต้องเป็นตัวเลข',eZeroReply:'ตั้งศูนย์แล้ว: offset {0}, ศูนย์ = {1}, ตอนนี้อ่านได้ {2}',eHelp:'Pitch วัดจากแกนดิ่ง Z (เข็มขนานพื้น = 90°) Yaw หมุนรอบแกน Z ทิศบวกเป็นไปตามสูตร (net = raw - offset ถ้าทิศกลับให้ติ๊ก กลับทิศ) Linear: ศูนย์ที่ hard stop = -10 mm, ความลึก 0 = ผิวหนัง, ค่าบวก = ลึกขึ้น ในภาพปลายเข็มชี้ไปทาง -y',eSendV:'ส่งแรงดันกลับบอร์ด (ปกติปิด — firmware คุมแรงเอง)',eTel:'ค่าสดจากบอร์ด',eForce:'แรง',eVolt:'แรงดัน',eDac:'DAC',eDuty:'Duty',ePwm:'PWM',eRtt:'RTT',eFwZero:'เซิร์ฟเวอร์ตั้งไว้สำหรับเฟิร์มแวร์ที่แพตช์แล้ว (FIRMWARE_ZERO_ENC=1): Set Zero ของ Linear จะส่ง ZERO_ENC;counts ให้บอร์ด',eRezero:'บอร์ดรีเซ็ต — กรุณา Set Zero ใหม่',eIso:'มุมเอียง',eTop:'มองจากบน (XY)',eSide:'มองจากข้าง (YZ)',simTitle:'หน้าจำลอง',simExit:'ออก',simPerf:'ผลการทำงานและคำแนะนำ',simAngle:'คะแนนมุมการแทง',simTilt:'เอียงจากแนวตั้งฉาก',simReset:'เริ่มใหม่',simIdle:'จัดเข็มให้ตั้งฉากกับผิวหนัง',simAligned:'ตั้งฉากแล้ว – เจาะได้',simIn:'กำลังเจาะ…',simOk:'สำเร็จ – เข็มเข้าช่องเยื่อหุ้มปอด',simFail:'ไม่สำเร็จ – เข็มโดนปอด',simOff:'ยังไม่มีสัญญาณเอนโค้ดเดอร์: ไปเชื่อมต่อที่ Settings',simApi:'เชื่อมต่อ backend ไม่ได้ (main.py :8000)',simSaved:'บันทึกผลลง History แล้ว',simSaveErr:'บันทึกผลไม่สำเร็จ',tbTitle:'แถบเครื่องมือ',tPointer:'ตัวชี้',tOrbit:'หมุนกล้อง',tZoom:'ซูม',tNeedle:'เข็ม',tLayers:'ชั้นกายวิภาค',tMeasure:'วัดระยะ',tZone:'ไฮไลต์',tUndo:'ย้อนกลับ',tRedo:'ทำซ้ำ',lSkin:'ผิวหนัง',lRibs:'ซี่โครง',lLungs:'ปอด',setTitle:'ตั้งค่า',sSfx:'เปิด/ปิดเสียง',sFf:'แรงสะท้อน',sDiff:'ความยาก',dEasy:'ง่าย',dMed:'ปานกลาง',dHard:'ยาก',mPleura:'ถึงเยื่อหุ้มปอด',mLung:'ถึงปอด',simNo3d:'ภาพ 3D ต้องโหลด three.js (ต้องต่ออินเทอร์เน็ตไปที่ cdnjs.cloudflare.com)',simOffSite:'เลือกจุดเจาะได้เฉพาะช่องซี่โครงที่ 4–6 ด้านหน้าเส้น mid-axillary line (กดปุ่มไฮไลต์เพื่อดูโซน)',simWrongSite:'ไม่สำเร็จ – ตำแหน่งเจาะผิด (ต้องเป็นช่องซี่โครงที่ 4–6 ด้านหน้าเส้น mid-axillary line)',simPickHint:'ตัวชี้: คลิกตรงไหนก็ได้ที่หน้าอกเพื่อเลือกจุดเจาะ (กดปุ่มไฮไลต์เพื่อดูโซนที่ถูกต้อง จุดอื่นจะไม่สำเร็จ)',rateLbl:'อัตราความสำเร็จ',accLbl:'ความแม่นยำในรอบนี้',simHist:'ประวัติและสถิติ',spGood:'สม่ำเสมอ',spPractice:'ต้องฝึกเพิ่ม',simLungLbl:'ไม่โดนปอด',simSpeedLbl:'ความเร็วการแทงสม่ำเสมอ',simFromLast:'จากครั้งก่อน'}
 };
 Object.assign(I18N.en, {
@@ -1320,6 +1345,8 @@ function drawView(v, m){
 // pitch = เงย(+)/ก้ม(-) จากแนวระดับ, yaw = หมุนรอบแนวดิ่ง | เข็มผ่านจุดเจาะ S เสมอ ปลายเข็มอยู่ลึก depth ตามแกนเข็ม
 const SIM_DIFF = [{zeroAt: 60, tol: 10}, {zeroAt: 45, tol: 10}, {zeroAt: 30, tol: 5}];   // tol = เอียงจากแนวตั้งฉากได้สูงสุด (°): Easy/Medium 10, Hard 5   // ง่าย / ปานกลาง / ยาก
 const SIM = {...SIM_DIFF[1]};
+const fin1 = v => isFinite(v) ? v.toFixed(1) : '—';   // ค่าที่เป็นอนันต์ (เข็มไม่ชนปอด) แสดงเป็น —
+const SIM_LUNG_INSET_MM = 30.5;   // ผิวปอดจากผิวหนังตามโมเดลแรง (= lung_mm) ใช้สร้างเมชปอด; ในโมเดลจริงผนังซี่โครงด้านในจำกัดความลึกไว้ก่อน
 // ---- กติกาของแต่ละความยาก/โหมด ----
 // tilt = เอียงได้สูงสุด (°) หลังเข็มเข้าตัว, tiltNear = เอียงได้สูงสุดเมื่อเข็มใกล้ถึงเยื่อหุ้มปอด, time = เวลาที่กำหนด (วินาที, null = ไม่จับเวลา)
 // ค่าเวลา/ความเร็วเป็นค่าตั้งต้นสำหรับทดลอง: ปรับได้ที่นี่ (Medium = เวลาที่มือใหม่ควรทำได้, Hard = เวลาที่แพทย์ควรทำได้, Emergency = เฉพาะ Hard)
@@ -1328,8 +1355,13 @@ const SIM_EMER_TIME = 20;     // Hard + Emergency / Trauma (วินาที)
 const TILT_TAPER_MM = 10;     // ช่วงก่อนถึงเยื่อหุ้มปอด (mm) ที่ลิมิตการเอียงค่อยๆ แคบลงจาก tilt เป็น tiltNear
 const SPEED_RANGE = [4, 20];  // ความเร็วเฉลี่ยของการแทง (mm/s) ที่ถือว่าไม่ช้า/ไม่เร็วเกินไป
 const tfmt = (k, ...a) => t(k).replace(/\{(\d)\}/g, (m, i) => a[i] !== undefined ? a[i] : m);   // ข้อความแปลที่มี {0} {1}
-const simBlind = () => state.mode === 2, simTut = () => state.mode === 0;
-const simTimeLimit = () => state.kase && simDiff === 2 ? SIM_EMER_TIME : SIM_RULES[simDiff].time;
+let simReplay = null, simPending = null;   // เล่นซ้ำ: {data, vt (ms ของ replay), playing, speed, last} | simPending = replay ที่รอเปิดหน้า Simulation
+let simGain = SimLogic.DEFAULT_GAIN;   // ตัวคูณระยะเข็มเข้าตัวในโปรแกรม (ตั้งที่ Settings)
+try { const g = localStorage.getItem('sim.gain'); if (g !== null) simGain = SimLogic.clampGain(g); } catch (e) {}
+const simNow = () => simReplay ? simReplay.vt : performance.now();   // เล่นซ้ำใช้นาฬิกาเสมือนของ replay
+const simBlind = () => !simReplay && state.mode === 2, simTut = () => !simReplay && state.mode === 0;
+const simKase = () => simReplay ? simReplay.data.caseType === 'Emergency / Trauma' : state.kase;
+const simTimeLimit = () => simKase() && simDiff === 2 ? SIM_EMER_TIME : SIM_RULES[simDiff].time;
 function simTiltLimit(x, pleura){
   const R = SIM_RULES[simDiff], k = Math.max(0, Math.min(1, (x - (pleura - TILT_TAPER_MM)) / TILT_TAPER_MM));
   return R.tilt + (R.tiltNear - R.tilt) * k;
@@ -1342,7 +1374,7 @@ let simDiff = 1, simTool = 'orbit', simMeasure = false, simZone = false, simAudi
 const simLayers = {skin: true, ribs: true, lungs: true};
 try { simSfxOn = localStorage.getItem('simSfx') !== '0'; simFF = localStorage.getItem('simFf') === '1'; } catch (e) {}
 $('simSfx').checked = simSfxOn; $('simFf').checked = simFF;
-const simNew = () => ({phase: 'idle', score: null, maxX: 0, saved: false, done: false, armed: !simTut(), t0: null, tEnd: null, tilt0: null, tiltBad: null, minGap: null, why: null, fb: null,
+const simNew = () => ({phase: 'idle', score: null, maxX: 0, saved: false, done: false, armed: !simTut(), t0: null, tEnd: null, tilt0: null, tiltBad: null, minGap: null, minGapPct: null, why: null, fb: null, case: null, rec: null, replay: null, replayId: null,
   v: {n: 0, s: 0, q: 0, px: null, pt: null}});   // done = ดึงเข็มออกแล้ว | armed = Tutorial ทวนขั้นตอนก่อนทำแล้ว | t0 = เวลาที่เข็มแตะผิว
 const simCv = $('simCv'), simStage = $('simStage');
 let simTimer = null, simBusy = false, simPose = null, simCam = {az: -60, el: 30, zoom: 1, follow: false}, simDrag = null, simDown = null;
@@ -1521,33 +1553,43 @@ function simAttachAnatomy(A){   // สลับลำตัว/กระดู�
   }
   [G.skin, G.body, G.ribs, G.zone, G.lungs, G.pick].forEach(o => P.add(o));
   G.bed.position.z = A.landmarks.backX - 0.01;   // เตียงรับหลังทรวงอกจริง
-  ANAT = A; G.lungMm = 0;
+  ANAT = A; G.lungMm = -1;   // -1 = บังคับสร้างปอดใหม่ในเฟรมถัดไป
   simBuildRoom();   // สร้างห้องใหม่ให้ผิวเบาะตรงหลังผู้ป่วยจริง
   const c = $('simCredit'); if (c) { c.textContent = A.attribution; c.hidden = false; }
   G.scene.updateMatrixWorld(true);
-  if (!G.userPicked) {   // จุดเจาะตั้งต้น = ช่องซี่โครงที่ 5 ด้านขวา (อยู่ในโซนเจาะเสมอ)
+  if (!G.userPicked && !simReplay) {   // จุดเจาะตั้งต้น = ช่องซี่โครงที่ 5 ด้านขวา (อยู่ในโซนเจาะเสมอ)
     const d = A.defaultSite(-1, 75), S = P.localToWorld(new THREE.Vector3(...d.point)), N = new THREE.Vector3(...d.normal).applyQuaternion(P.quaternion);
     simSetTarget([S.x + N.x * 0.3, S.y + N.y * 0.3, S.z + N.z * 0.3], [-N.x, -N.y, -N.z]);
   }
   simRender();
 }
-function simBuildLungs(mm){   // ปอดซ้าย/ขวา: ผิวลำตัวหดเข้าไป lung_mm (ตรงกับระยะที่โมเดลถือว่าเริ่มโดนปอด)
-  if (ANAT) {   // โมเดลจริง: ปอดหดจากผิวจริง lung_mm แต่ไม่ล้ำออกนอกกรงซี่โครงและหลบหัวใจ/มีเดียสตินัม (หัวใจ หลอดลม ฯลฯ เป็นเมชจริงอยู่แล้ว)
+function simBuildLungs(recL, recR){   // recede (มม.) ของปอดซ้าย/ขวา: 0 = ปกติ, ข้างที่ปอดแฟบถอยเข้าในจากผนังอก (ไม่ระบุ recR = เท่ากับ recL)
+  if (recR === undefined) recR = recL;
+  simGL.lungMeshes = []; simGL.baseLungMeshes = [];   // lungMeshes = ผิวปอดตามเคส (ที่เห็น) | baseLungMeshes = ผิวปอดปกติ (ซ่อน) ใช้หาตำแหน่งเยื่อหุ้มปอด
+  if (ANAT) {   // โมเดลจริง: ปอดหดจากผิวจริง แต่ไม่ล้ำออกนอกกรงซี่โครงและหลบหัวใจ/มีเดียสตินัม (หัวใจ/หลอดลมอยู่ในกลุ่มอวัยวะแล้ว)
     const dyn = simGL.lungsDyn; while (dyn.children.length) dyn.remove(dyn.children[0]);
-    [-1, 1].forEach(sd => dyn.add(new THREE.Mesh(tubeGeo(ANAT.lungRings(sd, mm / 1000).rings), simGL.lungMat)));
-    simGL.lungMm = mm; return;
+    [-1, 1].forEach(sd => {
+      const rec = sd > 0 ? recL : recR, mk = r => new THREE.Mesh(tubeGeo(ANAT.lungRings(sd, SIM_LUNG_INSET_MM / 1000, undefined, undefined, r / 1000).rings), simGL.lungMat);
+      const m = mk(rec); dyn.add(m); simGL.lungMeshes.push(m);
+      if (rec > 0) { const b = mk(0); b.visible = false; dyn.add(b); simGL.baseLungMeshes.push(b); } else simGL.baseLungMeshes.push(m);
+    });
+    simGL.lungMm = recL; simGL.lungMmR = recR; return;
   }
   const g = simGL.lungs; while (g.children.length) g.remove(g.children[0]);
-  const inset = mm / 1000, zc = 0.15, h = 0.13;
+  const zc = 0.15, h = 0.13;
   [-1, 1].forEach(sd => {
-    const rings = [];
-    for (let i = 0; i <= 14; i++) {
-      const z = zc - h + 2 * h * i / 14, k = Math.max(0.06, Math.sqrt(Math.max(0, 1 - ((z - zc) / h) ** 2))), pts = [];
-      for (let j = 0; j <= 26; j++) { const a = 0.14, th = sd < 0 ? Math.PI + a + (Math.PI - 2 * a) * j / 26 : Math.PI - a - (Math.PI - 2 * a) * j / 26; pts.push(ringPt(z, th, inset)); }
-      const c = pts.reduce((s2, p) => [s2[0] + p[0] / pts.length, s2[1] + p[1] / pts.length], [0, 0]);
-      rings.push(pts.map(p => [c[0] + (p[0] - c[0]) * k, c[1] + (p[1] - c[1]) * k, z]));
-    }
-    g.add(new THREE.Mesh(tubeGeo(rings), simGL.lungMat));
+    const rec = sd > 0 ? recL : recR, mkRings = inset => {
+      const rings = [];
+      for (let i = 0; i <= 14; i++) {
+        const z = zc - h + 2 * h * i / 14, k = Math.max(0.06, Math.sqrt(Math.max(0, 1 - ((z - zc) / h) ** 2))), pts = [];
+        for (let j = 0; j <= 26; j++) { const a = 0.14, th = sd < 0 ? Math.PI + a + (Math.PI - 2 * a) * j / 26 : Math.PI - a - (Math.PI - 2 * a) * j / 26; pts.push(ringPt(z, th, inset)); }
+        const c = pts.reduce((s2, p) => [s2[0] + p[0] / pts.length, s2[1] + p[1] / pts.length], [0, 0]);
+        rings.push(pts.map(p => [c[0] + (p[0] - c[0]) * k, c[1] + (p[1] - c[1]) * k, z]));
+      }
+      return rings;
+    };
+    const lm = new THREE.Mesh(tubeGeo(mkRings((SIM_LUNG_INSET_MM + rec) / 1000)), simGL.lungMat); g.add(lm); simGL.lungMeshes.push(lm);
+    if (rec > 0) { const b = new THREE.Mesh(tubeGeo(mkRings(SIM_LUNG_INSET_MM / 1000)), simGL.lungMat); b.visible = false; g.add(b); simGL.baseLungMeshes.push(b); } else simGL.baseLungMeshes.push(lm);
   });
   const heart = new THREE.Mesh(new THREE.SphereGeometry(0.048, 20, 14), new THREE.MeshPhongMaterial({color: 0xb5384a, transparent: true, opacity: 0.9, shininess: 40}));
   heart.scale.set(0.8, 0.85, 1.15); heart.position.set(0.035, 0.028, 0.10); heart.rotation.y = 0.5; g.add(heart);   // หัวใจ เอียงไปทางซ้าย
@@ -1555,7 +1597,7 @@ function simBuildLungs(mm){   // ปอดซ้าย/ขวา: ผิวล�
   tr.rotation.x = Math.PI / 2; tr.position.set(-0.02, 0, 0.30); g.add(tr);   // หลอดลมคอ
   [-1, 1].forEach(sd => { const d = new THREE.Vector3(0, sd * 0.05, -0.03), br = new THREE.Mesh(new THREE.CylinderGeometry(0.0065, 0.0065, d.length(), 10), tm);
     br.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize()); br.position.set(-0.02, sd * 0.025, 0.175); g.add(br); });   // หลอดลมแยกซ้าย-ขวา
-  simGL.lungMm = mm;
+  simGL.lungMm = recL; simGL.lungMmR = recR;
 }
 function simSetTarget(origin, dir){   // ยิงรังสีเข้าหาผิวลำตัว → จุดเจาะ S และเวกเตอร์ตั้งฉาก N
   const ray = simGL.ray; ray.set(new THREE.Vector3(...origin), new THREE.Vector3(...dir).normalize());
@@ -1568,7 +1610,7 @@ function simHit(){
   const site = simSiteOk([loc.x, loc.y, loc.z]);
   if (!site && !SIM_PICK_ANYWHERE) return 'off';   // นอกโซน 4th-6th ICS หน้า mid-axillary line
   const n = skinNormal([loc.x, loc.y, loc.z]), N = new THREE.Vector3(n[0], n[1], n[2]).applyQuaternion(P.quaternion);
-  simTarget = {S: [hit.point.x, hit.point.y, hit.point.z], N: [N.x, N.y, N.z], site};
+  simTarget = {S: [hit.point.x, hit.point.y, hit.point.z], N: [N.x, N.y, N.z], site, side: SimLogic.sideOfLocalY(loc.y)};
   return true;
 }
 function simPick(cx, cy){
@@ -1577,7 +1619,7 @@ function simPick(cx, cy){
   simGL.ray.setFromCamera(new THREE.Vector2((cx - r.left) / r.width * 2 - 1, -((cy - r.top) / r.height * 2 - 1)), simGL.camera);
   const res = simHit();
   if (res === 'off') { $('simNote').textContent = t('simOffSite'); return; }
-  if (res) { simGL.userPicked = true; simNewRound(true); $('simNote').textContent = ''; simRender(); }
+  if (res) { simGL.userPicked = true; simNewRound(true, true); $('simNote').textContent = ''; simRender(); }   // เลือกจุดใหม่: คนไข้คนเดิม (ไม่สุ่มเคสใหม่)
 }
 
 // ทิศปลายเข็มในฉาก Simulation = HapticModel.getTransform([[0,0,1]], yaw, pitch) (เฟรม reference: pitch รอบ y แล้ว yaw รอบ z; pitch วัดจากแกนดิ่ง, 90° = ขนานพื้น)
@@ -1590,11 +1632,24 @@ function simNeedleDir(yawDeg, pitchDeg){
   const c = Math.cos(SIM_SCENE_ROT_Z), s = Math.sin(SIM_SCENE_ROT_Z);
   return [x * c - y * s, x * s + y * c, z];
 }
+function simRay(u, which){   // ยิงรังสีจากจุดเจาะตามแกนเข็มไปชนเมชปอด: ระยะตามแกนเข็ม (มม.) | null = ไม่ชน | undefined = ไม่มีเมช (ใช้ระนาบแทน)
+  const G = simGL, T = simTarget, M = G && G[which];
+  if (!M || !M.length || !T || typeof THREE === 'undefined') return undefined;
+  (G.lungsDyn || G.lungs).updateMatrixWorld(true);   // เฉพาะกลุ่มปอด (ฉากหลักอัปเดตทุกเฟรมตอน render อยู่แล้ว) ไม่ต้องไล่ทั้งตัวผู้ป่วย
+  const h = new THREE.Raycaster(new THREE.Vector3(...T.S), new THREE.Vector3(...u).normalize(), 0, 0.3).intersectObjects(M, false)[0];
+  return h ? h.distance * 1000 : null;
+}
 function simDerive(p){
   const u = simNeedleDir(p.yaw_deg, p.pitch_deg);   // ทิศแกนเข็ม (ปลายเข็มชี้ไปทางนี้)
   const N = simTarget ? simTarget.N : [0, 0, 1];
   const tilt = Math.acos(Math.max(-1, Math.min(1, -(u[0] * N[0] + u[1] * N[1] + u[2] * N[2])))) * 180 / Math.PI;   // ตั้งฉากผิว = u ตรงข้าม N
-  return {u, N, tilt, x: p.depth_mm, score: Math.round(Math.max(0, 100 * (1 - tilt / SIM.zeroAt)))};
+  const x = SimLogic.travelDepth(p.depth_mm, simReplay ? simReplay.data.gain : simGain);   // ระยะตามแกนเข็มในโปรแกรม (คูณ gain เฉพาะส่วนที่เข้าตัว)
+  const side = simTarget ? simTarget.side : null, c = simRun.case, rec = c && side && c.side === side ? c.recedeMm : 0;
+  // เยื่อหุ้มปอด/ผิวปอด: ยิงรังสีกับเมชปอดในฉากถ้ามี (ตรวจการชนจริง) ไม่งั้นใช้ระนาบ; xp = ความลึกตั้งฉากผิว = x·cos(tilt)
+  const L = SimLogic.layers({rayBase: simRay(u, 'baseLungMeshes'), rayCase: simRay(u, 'lungMeshes'), tiltDeg: tilt, pleuraMm: p.pleura_mm, lungMm: p.lung_mm, recedeMm: rec});
+  const cs = Math.max(0, Math.cos(tilt * Math.PI / 180)), perp = a => isFinite(a) ? a * cs : Infinity;
+  return {u, N, tilt, x, xp: SimLogic.perpDepth(x, tilt), side, pleuraA: L.pleuraA, lungA: L.lungA, pleura: perp(L.pleuraA), lung: perp(L.lungA),
+    score: Math.round(Math.max(0, 100 * (1 - tilt / SIM.zeroAt)))};
 }
 function simTone(f, ms, type, delay){
   if (!simSfxOn) return;
@@ -1612,16 +1667,16 @@ function simSfx(phase){
 }
 function simAssess(r){   // คะแนนรวม + รายการข้อผิดพลาด/ข้อควรปรับของรอบนี้ (ใช้ทุกโหมด)
   const P = simPose || {pleura_mm: 26.5, lung_mm: 30.5}, ok = r.phase === 'success', I = [], lim = simTimeLimit();
-  const secs = r.t0 === null ? 0 : ((r.tEnd || performance.now()) - r.t0) / 1000, sp = simSpeedInfo(r.v);
-  const range = Math.max(0.1, P.lung_mm - P.pleura_mm);
-  const lungPct = r.why === 'lung' ? 0 : r.minGap === null ? null : Math.round(100 * Math.max(0, Math.min(1, r.minGap / range)));
+  const secs = r.t0 === null ? 0 : ((r.tEnd || simNow()) - r.t0) / 1000, sp = simSpeedInfo(r.v);
+  const lungPct = r.why === 'lung' ? 0 : r.minGapPct === null ? null : Math.round(100 * r.minGapPct);
   const add = (k, s, ...a) => I.push({k, s, a});
   if (r.why === 'site') add('iSite', 'bad');
+  if (r.why === 'side' && r.case) add('iSide', 'bad', t(r.case.side === 'L' ? 'sideL' : 'sideR'));
   if (r.tilt0 !== null && r.tilt0 > SIM.tol) add('iAngle', 'warn', r.tilt0.toFixed(1), SIM.tol);
   if (r.tiltBad) add('iTilt', 'bad', r.tiltBad.tilt.toFixed(1), r.tiltBad.lim.toFixed(1), r.tiltBad.x.toFixed(0));
-  if (r.why === 'lung') add('iLung', 'bad', Math.max(0, r.maxX - P.pleura_mm).toFixed(1));
-  else if (ok && r.minGap !== null && r.minGap < range * 0.5) add('iLungNear', 'warn', Math.max(0, r.minGap).toFixed(1));
-  if (r.why === 'short') add('iShort', 'bad', r.maxX.toFixed(1), P.pleura_mm.toFixed(1));
+  if (r.why === 'lung') add('iLung', 'bad', Math.max(0, r.maxX - (r.pleuraAt === undefined ? P.pleura_mm : r.pleuraAt)).toFixed(1));
+  else if (ok && r.minGapPct !== null && r.minGapPct < 0.5) add('iLungNear', 'warn', Math.max(0, r.minGap).toFixed(1));
+  if (r.why === 'short') add('iShort', 'bad', r.maxX.toFixed(1), (r.pleuraAt === undefined ? P.pleura_mm : r.pleuraAt).toFixed(1));
   if (sp.pct !== null && sp.pct < 60) add('iSpeed', 'warn');
   if (sp.mean > SPEED_RANGE[1]) add('iFast', 'warn', sp.mean.toFixed(0));
   else if (sp.mean && sp.mean < SPEED_RANGE[0]) add('iSlow', 'warn', sp.mean.toFixed(0));
@@ -1636,15 +1691,23 @@ function simAssess(r){   // คะแนนรวม + รายการข้�
   }
   return {ok, score: Math.max(0, Math.min(100, Math.round(score))), issues: I, secs, lungPct};
 }
-async function simFinish(){   // บันทึกผลลง History (หนึ่งผลต่อหนึ่งรอบการแทง)
+async function simFinish(){   // บันทึกผลลง History (หนึ่งผลต่อหนึ่งรอบการแทง) + replay ของรอบนั้น
   const r = simRun;
   if (r.saved || (r.phase !== 'success' && r.phase !== 'failed')) return;
-  r.saved = true; r.tEnd = r.tEnd || performance.now();
+  r.saved = true; r.tEnd = r.tEnd || simNow();
   const A = simAssess(r); r.fb = A;
+  if (simReplay) return;   // เล่นซ้ำ: ไม่บันทึกซ้ำ
   const rec = {date: Date.now(), procedure: PROCS[simProc] || 'Thoracentesis', age: ['Pediatric', 'Adult', 'Geriatric'][state.age],
     difficulty: ['Easy', 'Medium', 'Hard'][simDiff], caseType: state.kase ? 'Emergency / Trauma' : 'Basic', mode: ['Tutorial', 'Guide', 'Blind'][state.mode],
     score: A.score, seconds: Math.round(A.secs), result: A.ok ? 'success' : 'failed', angle: r.score === null ? 0 : r.score,
-    depth_mm: Math.round(r.maxX * 10) / 10, force_feedback: simFF, issues: A.issues.map(i => i.k)};
+    depth_mm: Math.round(r.maxX * 10) / 10, force_feedback: simFF, issues: A.issues.map(i => i.k), case: r.case || null};
+  if (r.rec && r.rec.size > 1 && !r.replay) {
+    r.replay = r.rec.build({startedAt: rec.date, gain: simGain, procedure: rec.procedure, age: rec.age, difficulty: rec.difficulty, caseType: rec.caseType, mode: rec.mode,
+      target: simTarget ? {S: simTarget.S, N: simTarget.N, site: simTarget.site, side: simTarget.side} : {S: [0, 0, 0], N: [0, 0, 1], site: false, side: null}, case: r.case || null,
+      result: {score: rec.score, result: rec.result, angle: rec.angle, depth_mm: rec.depth_mm, issues: rec.issues}});
+  }
+  if (r.replay && r.replayId === null) { try { r.replayId = (await encApi('/replays', 'POST', {data: r.replay})).id; } catch (e) {} }   // ล้มเหลว = ยังบันทึกผลปกติ (ยังเล่นซ้ำ/ดาวน์โหลดได้จากหน้านี้)
+  if (r.replayId !== null) rec.replay_id = r.replayId;
   try { await encApi('/attempts', 'POST', rec); historyData.push({...rec, date: new Date(rec.date)}); simSession.push(rec.score); $('simNote').textContent = t('simSaved'); }
   catch (e) { r.saved = false; $('simNote').textContent = t('simSaveErr'); }
 }
@@ -1653,42 +1716,58 @@ async function histLoad(){
 }
 function simStep(){
   if (!simPose) return;
-  const d = simDerive(simPose), now = performance.now(), P = simPose;
+  const d = simDerive(simPose), now = simNow(), P = simPose;
   let r = simRun;
   if (r.done) return;   // จบรอบแล้ว (ดึงเข็มออก): ทุกโหมดต้องกดปุ่ม ทำอีกครั้ง ถึงจะเริ่มรอบใหม่
   if (!r.armed) return;   // Tutorial: ต้องทวนขั้นตอนก่อนทำหัตถการแล้วกดพร้อมก่อน
+  if (r.rec) r.rec.add(now, P.yaw_deg, P.pitch_deg, P.depth_mm);   // บันทึกท่าเข็มทั้งรอบ (ค่าดิบก่อนคูณ gain)
   const before = r.phase;
-  if (d.x <= 0 && r.phase !== 'idle') {   // ถอยเข็มพ้นผิว = จบรอบ บันทึกผล (ถ้ายังไม่ถึงเยื่อหุ้มปอดนับเป็นไม่สำเร็จ)
+  if (d.x <= 0 && r.phase !== 'idle') {   // ถอยเข็มพ้นผิว = จบรอบ บันทึกผล (ถ้ายังไม่ถึงเยื่อหุ้มปอด = เข็มสั้นไป)
     r.tEnd = r.tEnd || now;
     if (r.phase === 'inserted') { r.phase = 'failed'; r.why = 'short'; simSfx('failed'); }
     simFinish(); r.done = true; haptic.model.resetState();
     return;
   }
-  if (r.phase === 'idle' && d.x > 0) {   // ล็อกคะแนนมุม ณ ตอนเข็มแตะผิว (เทียบกับจุดเจาะที่เลือก) และเริ่มจับเวลา
+  if (r.phase === 'idle' && d.x > 0) {   // ล็อกคะแนนมุม ณ ตอนเข็มแตะผิว (เทียบกับจุดเจาะที่เลือก) แล้วเริ่มจับเวลา
     r.phase = 'inserted'; r.score = d.score; r.tilt0 = d.tilt; r.t0 = now;
     if (simTarget && !simTarget.site) { r.phase = 'failed'; r.why = 'site'; r.tEnd = now; }
+    else if (r.case && d.side && d.side !== r.case.side) { r.phase = 'failed'; r.why = 'side'; r.tEnd = now; }   // เจาะข้างที่ไม่มีน้ำ/ลม
   }
-  r.maxX = Math.max(r.maxX, d.x);
+  r.maxX = Math.max(r.maxX, d.xp);   // ความลึกสูงสุดตั้งฉากผิว
   if (r.phase === 'inserted' || r.phase === 'success') {
-    const v = r.v;   // ความเร็วการแทงสม่ำเสมอ: วัดความแปรปรวนของความเร็วขณะเข็มอยู่ในตัว
-    if (v.pt !== null) { const dt = (now - v.pt) / 1000, sp = dt > 0 ? (d.x - v.px) / dt : 0; if (sp > 2) { v.n++; v.s += sp; v.q += sp * sp; } }
-    v.px = d.x; v.pt = now;
-    const lim = simTiltLimit(d.x, P.pleura_mm);   // เข็มเข้าตัวแล้วไม่ควรเอียง (ลิมิตแคบลงเมื่อใกล้เยื่อหุ้มปอด)
-    if (d.x >= 1 && d.tilt > lim) {
+    const v = r.v, xr = P.depth_mm;   // ความเร็วการแทงสม่ำเสมอ: วัดจากระยะเข็มจริง (ก่อนคูณ gain) ให้เกณฑ์ mm/s ยังใช้ได้
+    if (v.pt !== null) { const dt = (now - v.pt) / 1000, sp = dt > 0 ? (xr - v.px) / dt : 0; if (sp > 2) { v.n++; v.s += sp; v.q += sp * sp; } }
+    v.px = xr; v.pt = now;
+    const lim = simTiltLimit(d.xp, d.pleura);   // เข็มเข้าตัวแล้วไม่ควรเอียง (ลิมิตแคบลงเมื่อใกล้เยื่อหุ้มปอด)
+    if (d.xp >= 1 && d.tilt > lim) {
       const ex = d.tilt - lim, b = r.tiltBad || (r.tiltBad = {n: 0, ex: 0, tilt: 0, lim: 0, x: 0});
-      b.n++; if (ex > b.ex) Object.assign(b, {ex, tilt: d.tilt, lim, x: d.x});
+      b.n++; if (ex > b.ex) Object.assign(b, {ex, tilt: d.tilt, lim, x: d.xp});
     }
-    if (d.x >= P.pleura_mm) { const gap = P.lung_mm - d.x; r.minGap = r.minGap === null ? gap : Math.min(r.minGap, gap); }
-    if (d.x >= P.lung_mm) { r.phase = 'failed'; r.why = 'lung'; r.tEnd = now; }   // โดนปอด = จบทันที
-    else if (d.x >= P.pleura_mm) r.phase = 'success';
+    // เยื่อหุ้มปอด = ความลึกตั้งฉากผิวถึง pleura | ปอด = เข็มชนเมชปอดจริง (ยิงรังสีตามแกนเข็ม; ไม่มีเมชใช้ระนาบ lung/cos)
+    const pleuraA = d.pleuraA, lungA = d.lungA;
+    r.pleuraAt = d.pleura;
+    if (d.x >= pleuraA) {
+      const range = Math.max(0.1, lungA - pleuraA), gap = lungA - d.x, pct = isFinite(gap) ? Math.max(0, Math.min(1, gap / range)) : 1;
+      r.minGapPct = r.minGapPct === null ? pct : Math.min(r.minGapPct, pct);
+      if (isFinite(gap)) r.minGap = r.minGap === null ? gap : Math.min(r.minGap, gap);
+    }
+    if (d.x >= lungA) { r.phase = 'failed'; r.why = 'lung'; r.tEnd = now; }   // ปลายเข็มชนปอด = จบทันที
+    else if (d.x >= pleuraA) r.phase = 'success';
   }
   if (r.phase !== before) { simSfx(r.phase); if (r.phase === 'failed') simFinish(); }
 }
-function simNewRound(keep){ const armed = simRun && simRun.armed; simRun = simNew(); if (keep && armed) simRun.armed = true; haptic.model.resetState(); }   // รอบใหม่: ล้างความลึกสูงสุดของโมเดลแรง ไม่งั้นผิวหนังจะไม่ต้านรอบถัดไป | keep = ไม่ต้องทวนขั้นตอน Tutorial ซ้ำ
+function simNewRound(keep, sameCase){
+  const armed = simRun && simRun.armed, oldCase = simRun && !simRun.done ? simRun.case : null;
+  simRun = simNew(); if (keep && armed) simRun.armed = true; haptic.model.resetState();
+  if (simReplay) { simRun.case = simReplay.data.case; simRun.armed = true; return; }   // เล่นซ้ำ: เคสตามไฟล์ ไม่บันทึกซ้ำ
+  simRun.case = sameCase && oldCase ? oldCase : SimLogic.makeCase();   // เคสสุ่มต่อรอบ: ข้างที่ปอดแฟบ/ชนิด/ % แฟบ
+  simRun.rec = SimLogic.createRecorder();
+}   // รอบใหม่: ล้างความลึกสูงสุดของโมเดลแรง ไม่งั้นผิวหนังจะไม่ต้านรอบถัดไป | keep = ไม่ต้องทวนขั้นตอน Tutorial ซ้ำ
 let simTickN = 0;
 let simRzN = 0;
-function simTick(){ if (simRzN++ % 90 === 0) rezeroFetch(); rezeroRender(); if (ws.running || ++simTickN % 2 === 0) simPoll(); }   // อ่านจากบอร์ดตรงๆ ~30 ครั้ง/วินาที ไม่งั้นถามเซิร์ฟเวอร์ ~15 ครั้ง/วินาที
+function simTick(){ if (simReplay) { simReplayTick(); return; } if (simRzN++ % 90 === 0) rezeroFetch(); rezeroRender(); if (ws.running || ++simTickN % 2 === 0) simPoll(); }   // อ่านจากบอร์ดตรงๆ ~30 ครั้ง/วินาที ไม่งั้นถามเซิร์ฟเวอร์ ~15 ครั้ง/วินาที
 async function simPoll(){
+  if (simReplay) { simReplayTick(); return; }   // เล่นซ้ำ: ไม่อ่านบอร์ด
   if (ws.running) {    // เบราว์เซอร์อ่านบอร์ดเอง: คำนวณท่าเข็มในเครื่อง ไม่ต้องรอเซิร์ฟเวอร์
     const L = ws.latest;
     try { simPose = L ? {...haptic.model.pose(L.enc1, L.enc2, L.enc3), connected: true, live: performance.now() - ws.latestAt < 1500} : null; } catch (e) { simPose = null; }
@@ -1709,8 +1788,9 @@ function simStart(){
   if (simBlind()) { simMeasure = false; simZone = false; }   // Blind: ใช้ Highlight / Measure ไม่ได้
   simNewRound(); $('simNote').textContent = ''; simToolUi();
   histLoad(); simPoll(); simTimer = setInterval(simTick, 33); hapticUpdate();
+  if (simPending) simBeginReplay();
 }
-function simStop(){ simFinish(); clearInterval(simTimer); simTimer = null; hapticUpdate(); if (document.fullscreenElement) document.exitFullscreen(); }
+function simStop(){ simFinish(); simReplay = null; simPending = null; simReplayUi(); clearInterval(simTimer); simTimer = null; hapticUpdate(); if (document.fullscreenElement) document.exitFullscreen(); }
 $('simReset').addEventListener('click', () => { simFinish(); simNewRound(); $('simNote').textContent = ''; simRender(); });
 
 // ---- แถบเครื่องมือ: Pointer(เลือกจุดเจาะ) / Orbit / Zoom, Needle(กล้องตามปลายเข็ม), Layers, Measure, Undo/Redo (มุมมอง) ----
@@ -1786,7 +1866,7 @@ function simSparkSvg(){
     pts.map(q => '<circle cx="' + q[0] + '" cy="' + q[1] + '" r="2.5" fill="#3b82f6"/>').join('') + '</svg>';
 }
 function simUi(d){
-  const r = simRun, p = simPose, st = simStats(), dl = $('simDelta'), chip = $('simChip'), banner = $('simBanner'), blind = simBlind(), now = performance.now();
+  const r = simRun, p = simPose, st = simStats(), dl = $('simDelta'), chip = $('simChip'), banner = $('simBanner'), blind = simBlind(), now = simNow();
   $('simRate').textContent = st.rate === null ? '—' : st.rate.toFixed(1) + '%';
   dl.hidden = st.delta === null;
   if (st.delta !== null) { dl.textContent = (st.delta >= 0 ? '+' : '') + st.delta.toFixed(1) + '% ' + t('simFromLast'); dl.className = 'sim-chip ' + (st.delta >= 0 ? 'ok' : 'bad'); }
@@ -1799,14 +1879,13 @@ function simUi(d){
   $('simAids').hidden = blind; $('simTiltRow').hidden = blind;
   const sp = simSpeedInfo(r.v);
   $('simSpeed').textContent = sp.pct === null ? '—' : sp.pct + '% · ' + (sp.mean > SPEED_RANGE[1] ? t('spFast') : sp.mean < SPEED_RANGE[0] ? t('spSlow') : sp.pct >= 60 ? t('spGood') : t('spPractice'));
-  const range = p ? Math.max(0.1, p.lung_mm - p.pleura_mm) : 8;
-  const lungPct = r.fb ? r.fb.lungPct : (r.phase === 'inserted' || r.phase === 'success') ? (r.minGap === null ? 100 : Math.round(100 * Math.max(0, Math.min(1, r.minGap / range)))) : null;
+  const lungPct = r.fb ? r.fb.lungPct : (r.phase === 'inserted' || r.phase === 'success') ? (r.minGapPct === null ? 100 : Math.round(100 * r.minGapPct)) : null;
   $('simLung').textContent = lungPct === null ? '—' : lungPct + '%';
   const lim = simTimeLimit();   // Easy ไม่จับเวลา | Medium/Hard/Emergency นับตั้งแต่เข็มแตะผิวหนัง
   $('simTimeRow').hidden = !lim;
   if (lim) {
     const el = r.t0 === null ? 0 : ((r.tEnd || now) - r.t0) / 1000;
-    $('simTimeLbl').textContent = t(state.kase ? 'simTimeEmer' : 'simTimeLbl');
+    $('simTimeLbl').textContent = t(simKase() ? 'simTimeEmer' : 'simTimeLbl');
     $('simTime').textContent = Math.floor(el) + ' / ' + lim + ' s'; $('simTime').style.color = el > lim ? '#c62828' : '';
   }
   const fb = r.fb && (!blind || r.done) ? r.fb : null, box = $('simFb'), key = fb ? [prefs.lang, r.done, simDiff, state.mode].join() : '';
@@ -1816,18 +1895,19 @@ function simUi(d){
     box.innerHTML = fb ? '<h3>' + t('fbTitle') + ' · ' + fb.score + '%</h3>' + fb.issues.map(i => '<div class="fbi ' + i.s + '">' + esc(tfmt(i.k, ...i.a)) + '</div>').join('') +
       (r.done ? '<div class="fbn">' + t('fbRetry') + '</div>' : '') : '';
   }
+  simCaseUi(p, blind);
   if (!p || !d) {
     $('simScore').textContent = '–'; $('simTilt').textContent = '–'; $('simMtx').textContent = ''; $('simZoneNote').textContent = '';
     chip.className = 'sim-chip bad'; chip.textContent = t('simApi'); chip.hidden = false; banner.hidden = true; $('simConn').textContent = '';
     return;
   }
-  const tl = simTiltLimit(Math.max(0, d.x), p.pleura_mm), over = d.x > 0 && d.tilt > tl, aligned = d.tilt <= SIM.tol, reveal = !blind || r.done;
-  $('simZoneNote').textContent = blind ? '' : tfmt('zoneNote', p.pleura_mm.toFixed(1), p.lung_mm.toFixed(1));
+  const tl = simTiltLimit(Math.max(0, d.xp), d.pleura), over = d.x > 0 && d.tilt > tl, aligned = d.tilt <= SIM.tol, reveal = !blind || r.done;
+  $('simZoneNote').textContent = blind ? '' : tfmt('zoneNote', fin1(d.pleura), fin1(d.lung));
   $('simScore').textContent = (r.score !== null ? r.score : d.score) + '%';
   $('simTilt').textContent = d.tilt.toFixed(1) + '°' + (d.x > 0 ? ' / ' + tl.toFixed(1) + '°' : ''); $('simTilt').style.color = over ? '#c62828' : '';
   let txt, cls;
   if (!r.armed) { txt = t('tutReadFirst'); cls = 'warn'; }
-  else if (r.phase === 'failed') { txt = r.why === 'site' ? t('simWrongSite') : r.why === 'short' ? t('simShort') : t('simFail'); cls = 'bad'; }
+  else if (r.phase === 'failed') { txt = r.why === 'site' ? t('simWrongSite') : r.why === 'side' && r.case ? tfmt('simWrongSide', t(r.case.side === 'L' ? 'sideL' : 'sideR')) : r.why === 'short' ? t('simShort') : t('simFail'); cls = 'bad'; }
   else if (r.phase === 'success') { txt = t('simOk'); cls = 'ok'; }
   else if (r.phase === 'inserted') { if (over && !blind) { txt = t('simTiltWarn'); cls = 'bad'; } else { txt = t('simIn'); cls = 'warn'; } }
   else if (aligned) { txt = t('simAligned'); cls = 'ok'; }
@@ -1837,19 +1917,116 @@ function simUi(d){
   banner.className = 'sim-banner ' + cls; banner.textContent = txt;
   const hf = haptic.active ? t('simFfOn') + ' \u00b7 ' + haptic.hz + ' Hz' : (simFF && !ws.running ? t('simFfNeed') : '');
   $('simConn').textContent = p.live ? hf : t('simOff') + (hf ? ' \u00b7 ' + hf : '');
-  $('simMtx').textContent = simMeasure && !blind ? `${d.x.toFixed(1)} mm  |  ${t('mPleura')} ${(p.pleura_mm - d.x).toFixed(1)} mm  |  ${t('mLung')} ${(p.lung_mm - d.x).toFixed(1)} mm` : '';
+  $('simMtx').textContent = simMeasure && !blind ? `${d.xp.toFixed(1)} mm  |  ${t('mPleura')} ${(d.pleura - d.xp).toFixed(1)} mm  |  ${t('mLung')} ${isFinite(d.lung) ? (d.lung - d.xp).toFixed(1) + ' mm' : '—'}` : '';
 }
+
+// ---- เคสสุ่ม: ข้างที่ปอดแฟบ / ชนิด (น้ำ-ลม) / % ที่แฟบ → ผิวปอดข้างนั้นถอยลึกขึ้น ----
+function simCaseUi(p, blind){
+  const box = $('simCase'), c = simRun.case;
+  $('rpLast').hidden = !(simRun.done && simRun.replay) || !!simReplay;
+  if (!c || $('view-sim').hidden) { box.hidden = true; return; }
+  const side = t(c.side === 'L' ? 'sideL' : 'sideR');
+  const head = tfmt('caseLine', t(c.kind === 'effusion' ? 'caseEff' : 'casePneu'), side, c.collapsePct);
+  // Blind: บอกอาการ (ข้าง/ชนิด) เหมือนประวัติผู้ป่วย แต่ไม่บอกระยะ จนกว่าจะจบรอบ
+  const more = blind && !simRun.done ? '' : '<br>' + esc(tfmt('caseDepth', c.recedeMm.toFixed(1)));
+  const html = '<b>' + esc(t('caseT')) + '</b>' + esc(head) + more;
+  if (box._h !== html) { box._h = html; box.innerHTML = html; }
+  box.hidden = false;
+}
+
+// ---- Replay: เล่นซ้ำรอบที่บันทึกไว้ (JSON) ด้วยตรรกะ/ฉากเดียวกับตอนทำจริง ----
+const rpFmt = ms => (ms / 1000).toFixed(1);
+let rpDrag = false;
+function simReplayOpen(data){
+  const R = SimLogic.sanitizeReplay(data);
+  if (!R) { alert(t('rpBad')); return false; }
+  simPending = R;
+  if (curView === 'sim') simBeginReplay(); else location.hash = '#simulation';
+  return true;
+}
+function simBeginReplay(){
+  const R = simPending; simPending = null; if (!R) return;
+  simReplay = {data: R, vt: 0, playing: true, speed: 1, last: performance.now()};
+  $('rpSpeed').value = '1';
+  const di = ['Easy', 'Medium', 'Hard'].indexOf(R.difficulty); simDiff = di < 0 ? 1 : di; $('simDiff').value = simDiff; Object.assign(SIM, SIM_DIFF[simDiff]);
+  simTarget = {S: R.target.S.slice(), N: R.target.N.slice(), site: R.target.site, side: R.target.side};
+  if (simGL) simGL.userPicked = true;
+  simNewRound();
+  simRender();   // สร้างปอดตามเคสก่อน เพื่อให้ยิงรังสีชนปอดได้ตั้งแต่เฟรมแรก
+  simReplayUi();
+}
+function simReplayPose(ms){
+  const f = SimLogic.frameAt(simReplay.data, ms), B = haptic.model.pose(0, 0, 0);
+  return {pitch_deg: f.pitch_deg, yaw_deg: f.yaw_deg, depth_mm: f.depth_mm, pleura_mm: B.pleura_mm, lung_mm: B.lung_mm, connected: true, live: true};
+}
+function simReplayTick(){
+  const R = simReplay, now = performance.now();
+  if (R.playing) { R.vt = Math.min(R.data.durationMs, R.vt + (now - R.last) * R.speed); if (R.vt >= R.data.durationMs) R.playing = false; }
+  R.last = now;
+  simPose = simReplayPose(R.vt);
+  simStep(); simRender(); simReplayUi();
+}
+function simReplaySeek(ms){   // เลื่อนไปเวลาใดก็ได้ = รันตรรกะซ้ำตั้งแต่ต้นจนถึงเวลานั้น (ผลตรงกับเล่นปกติ)
+  const R = simReplay; if (!R) return;
+  simNewRound();
+  for (let tt = 0; tt < ms; tt += 50) { R.vt = tt; simPose = simReplayPose(tt); simStep(); }
+  R.vt = ms; R.last = performance.now(); simPose = simReplayPose(ms); simStep(); simRender(); simReplayUi();
+}
+function simReplayUi(){
+  const bar = $('simReplayBar'), R = simReplay;
+  bar.hidden = !R;
+  if (!R) return;
+  $('rpPlay').innerHTML = R.playing ? '&#10074;&#10074;' : '&#9654;';
+  if (!rpDrag) $('rpSeek').value = R.data.durationMs ? Math.round(1000 * R.vt / R.data.durationMs) : 0;
+  $('rpTime').textContent = rpFmt(R.vt) + ' / ' + rpFmt(R.data.durationMs) + ' s';
+}
+function simReplayClose(){ simReplay = null; simPending = null; simNewRound(); $('simNote').textContent = ''; simReplayUi(); simRender(); }
+function downloadJson(obj, name){
+  const a = document.createElement('a'), url = URL.createObjectURL(new Blob([JSON.stringify(obj)], {type: 'application/json'}));
+  a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+const rpName = d => 'replay-' + new Date(d.startedAt || Date.now()).toISOString().replace(/[-:]/g, '').slice(0, 15) + '.json';
+$('rpPlay').addEventListener('click', () => { const R = simReplay; if (!R) return; if (!R.playing && R.vt >= R.data.durationMs) simReplaySeek(0); R.playing = !R.playing; R.last = performance.now(); simReplayUi(); });
+$('rpSeek').addEventListener('input', e => { rpDrag = true; if (simReplay) simReplaySeek(simReplay.data.durationMs * (+e.target.value) / 1000); });
+$('rpSeek').addEventListener('change', () => { rpDrag = false; });
+$('rpSpeed').addEventListener('change', e => { if (simReplay) simReplay.speed = +e.target.value; });
+$('rpClose').addEventListener('click', simReplayClose);
+$('rpSave').addEventListener('click', () => { if (simReplay) downloadJson(simReplay.data, rpName(simReplay.data)); });
+$('rpLast').addEventListener('click', () => { if (simRun.replay) simReplayOpen(simRun.replay); });
+$('rpOpen').addEventListener('click', () => $('rpFile').click());
+$('rpFile').addEventListener('change', e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  if (f.size > 4e6) { alert(t('rpBad')); return; }
+  const rd = new FileReader();
+  rd.onload = () => { let o = null; try { o = JSON.parse(rd.result); } catch (x) {} simReplayOpen(o); };
+  rd.readAsText(f);
+});
+$('rows').addEventListener('click', async e => {   // History: ▶ เล่นซ้ำ / JSON ดาวน์โหลดจากเซิร์ฟเวอร์
+  const b = e.target.closest('[data-rp],[data-rpdl]'); if (!b) return;
+  try {
+    const data = await encApi('/replays/' + (b.dataset.rp || b.dataset.rpdl));
+    if (b.dataset.rp) simReplayOpen(data); else downloadJson(data, rpName(data));
+  } catch (x) { alert(t('rpBad')); }
+});
+
+// ---- Settings: ตัวคูณการแทง ----
+$('simGain').value = simGain; $('gainShow').textContent = '× ' + simGain.toFixed(1);
+$('simGain').addEventListener('change', e => {
+  simGain = SimLogic.clampGain(e.target.value); e.target.value = simGain; $('gainShow').textContent = '× ' + simGain.toFixed(1);
+  try { localStorage.setItem('sim.gain', String(simGain)); } catch (x) {}
+});
 
 // ---- โหมด Tutorial: ทวนขั้นตอนก่อน/ระหว่าง/หลังทำหัตถการ ----
 function simCoachHint(d){
   const r = simRun, p = simPose;
   if (!p || !d) return t('coachConnect');
   if (r.phase === 'success') return t('coachInPleura');
-  if (r.phase === 'failed') return r.why === 'site' ? t('simWrongSite') : r.why === 'lung' ? t('coachLung') : t('coachWithdraw');
+  if (r.phase === 'failed') return r.why === 'site' ? t('simWrongSite') : r.why === 'side' && r.case ? tfmt('simWrongSide', t(r.case.side === 'L' ? 'sideL' : 'sideR')) : r.why === 'lung' ? t('coachLung') : t('coachWithdraw');
   if (r.phase === 'idle') return d.tilt <= SIM.tol ? t('coachInsert') : tfmt('coachAlign', SIM.tol);
-  const lim = simTiltLimit(d.x, p.pleura_mm);
+  const lim = simTiltLimit(d.xp, d.pleura);
   if (d.tilt > lim) return tfmt('coachTiltBad', lim.toFixed(0));
-  return d.x >= p.pleura_mm - TILT_TAPER_MM ? tfmt('coachNear', Math.max(0, p.pleura_mm - d.x).toFixed(0), lim.toFixed(0)) : tfmt('coachAdvance', lim.toFixed(0));
+  return d.xp >= d.pleura - TILT_TAPER_MM ? tfmt('coachNear', Math.max(0, d.pleura - d.xp).toFixed(0), lim.toFixed(0)) : tfmt('coachAdvance', lim.toFixed(0));
 }
 function simCoachUi(d){
   const card = $('simCoach'), live = $('simLive'), r = simRun;
@@ -1878,7 +2055,8 @@ function simRender(){
   const w = simCv.clientWidth, h = simCv.clientHeight;
   if (!w || !h) return;
   if (G.w !== w || G.h !== h) { G.renderer.setSize(w, h, false); G.camera.aspect = w / h; G.camera.updateProjectionMatrix(); G.w = w; G.h = h; }
-  const lm = p ? p.lung_mm : 30.5; if (Math.abs(G.lungMm - lm) > 0.5) simBuildLungs(lm);
+  const cs = simRun.case, recL = cs && cs.side === 'L' ? cs.recedeMm : 0, recR = cs && cs.side === 'R' ? cs.recedeMm : 0;
+  if (Math.abs(G.lungMm - recL) > 0.05 || Math.abs((G.lungMmR === undefined ? G.lungMm : G.lungMmR) - recR) > 0.05) simBuildLungs(recL, recR);   // ปอดข้างที่แฟบถอยลึกตามเคส
   G.skin.visible = G.body.visible = simLayers.skin; G.ribs.visible = simLayers.ribs; G.lungs.visible = simLayers.lungs; G.zone.visible = simZone;
   const V = a => new THREE.Vector3(a[0], a[1], a[2]), T = simTarget, aligned = d && d.tilt <= SIM.tol;
   G.target.position.copy(V(T.S)); G.target.quaternion.setFromUnitVectors(V([0, 0, 1]), V(T.N));   // วง + เส้นประแนวตั้งฉากที่จุดเจาะ
@@ -1969,7 +2147,7 @@ function renderHistory(list, demo){
   $('chart').innerHTML = chartSvg(Array.from(weeks).filter(Boolean).map(w => ({label:w.label, avg:w.sum/w.c})));
   $('rows').innerHTML = n ? rows.slice().reverse().map((s,i) => {
     const cls = s.score >= PASS_SCORE ? 'hi' : s.score >= 60 ? 'mid' : 'lo';
-    return '<tr><td>' + (i+1) + '.&nbsp; ' + fmtDate(s.date) + '</td><td>' + esc(s.procedure) + '</td><td>' + esc(tv(s.age)) + '</td><td>' + esc(tv(s.difficulty)) + '</td><td>' + esc(tv(s.caseType)) + '</td><td><span class="pill ' + esc(s.mode) + '">' + esc(tv(s.mode)) + '</span></td><td><div class="score ' + cls + '"><div class="bar"><i style="width:' + s.score + '%"></i></div><span>' + s.score + '%</span></div></td><td><button type="button" class="view-btn" disabled title="' + t('viewT') + '">' + t('view') + '</button></td></tr>';
+    return '<tr><td>' + (i+1) + '.&nbsp; ' + fmtDate(s.date) + '</td><td>' + esc(s.procedure) + '</td><td>' + esc(tv(s.age)) + '</td><td>' + esc(tv(s.difficulty)) + '</td><td>' + esc(tv(s.caseType)) + '</td><td><span class="pill ' + esc(s.mode) + '">' + esc(tv(s.mode)) + '</span></td><td><div class="score ' + cls + '"><div class="bar"><i style="width:' + s.score + '%"></i></div><span>' + s.score + '%</span></div></td><td>' + (s.replay_id ? '<button type="button" class="view-btn" data-rp="' + s.replay_id + '" title="' + t('rpWatch') + '">' + t('view') + '</button> <button type="button" class="view-btn" data-rpdl="' + s.replay_id + '" title="' + t('rpSave') + '">JSON</button>' : '<button type="button" class="view-btn" disabled title="' + t('viewT') + '">' + t('view') + '</button>') + '</td></tr>';
   }).join('') : '<tr><td class="empty" colspan="8">' + t('emptyRows') + '</td></tr>';
 }
 function refreshHistory(){

@@ -6,6 +6,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, model_validator
 from typing import Dict, List, Literal, Optional
 import json
+import math
+import time
 import os
 
 from protocol_sdk.client import ProtocolClient
@@ -432,6 +434,61 @@ class AttemptIn(BaseModel):
     depth_mm: float
     force_feedback: bool = False
     issues: List[str] = Field(default_factory=list)   # รหัสข้อผิดพลาด/ข้อแนะนำของรอบนี้ เช่น iTilt, iLung, iTime
+    case: Optional[dict] = None                 # เคสสุ่มของรอบ: {kind, side, collapsePct, recedeMm}
+    replay_id: Optional[int] = None             # replay ของรอบนี้ (ตาราง replays) ใช้เปิดเล่นซ้ำจากหน้า History
+
+# ---- Replay: บันทึกท่าเข็มทั้งรอบเป็น JSON ต่อบัญชี (ตาราง replays) ----
+REPLAY_MAX_BYTES = 1_500_000      # ต่อไฟล์
+REPLAY_MAX_FRAMES = 12000
+REPLAY_KEEP = 100                 # เก็บล่าสุดต่อผู้ใช้ (กันฐานข้อมูลบวม)
+
+class ReplayIn(BaseModel):
+    data: dict
+
+def _check_replay(d: dict) -> dict:
+    """ตรวจโครงสร้าง replay แบบเบา ๆ (เนื้อหา frame ต้องเป็นตัวเลข 4 ช่องเรียงเวลา) แล้วคืน meta สำหรับรายการ"""
+    frames = d.get("frames")
+    if d.get("kind") != "needle-replay" or d.get("v") != 1 or not isinstance(frames, list) or not 1 <= len(frames) <= REPLAY_MAX_FRAMES:
+        raise HTTPException(status_code=422, detail="replay ไม่ถูกต้อง")
+    prev = -1.0
+    for f in frames:
+        if (not isinstance(f, list) or len(f) != 4
+                or not all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) for x in f) or f[0] < prev):
+            raise HTTPException(status_code=422, detail="replay ไม่ถูกต้อง")
+        prev = f[0]
+    res = d.get("result") if isinstance(d.get("result"), dict) else {}
+    return {"startedAt": d.get("startedAt"), "durationMs": frames[-1][0], "procedure": d.get("procedure"), "difficulty": d.get("difficulty"),
+            "score": res.get("score"), "result": res.get("result")}
+
+@app.post("/replays")
+def save_replay(body: ReplayIn, user: str = Depends(current_user)):
+    meta = _check_replay(body.data)
+    raw = json.dumps(body.data, ensure_ascii=False, separators=(",", ":"))
+    if len(raw.encode("utf-8")) > REPLAY_MAX_BYTES:
+        raise HTTPException(status_code=413, detail="replay ใหญ่เกินไป")
+    database.execute("INSERT INTO replays (user_id, created, meta, data) VALUES (?, ?, ?, ?)",
+                     (user, int(time.time() * 1000), json.dumps(meta, ensure_ascii=False), raw))
+    new_id = database.query_one("SELECT MAX(id) FROM replays WHERE user_id = ?", (user,))[0]
+    database.execute("DELETE FROM replays WHERE user_id = ? AND id NOT IN (SELECT id FROM replays WHERE user_id = ? ORDER BY id DESC LIMIT ?)",
+                     (user, user, REPLAY_KEEP))
+    return {"ok": True, "id": new_id}
+
+@app.get("/replays")
+def list_replays(user: str = Depends(current_user)):
+    rows = database.query("SELECT id, created, meta FROM replays WHERE user_id = ? ORDER BY id", (user,))
+    return [{"id": r[0], "created": r[1], **json.loads(r[2])} for r in rows]
+
+@app.get("/replays/{replay_id}")
+def get_replay(replay_id: int, user: str = Depends(current_user)):
+    row = database.query_one("SELECT data FROM replays WHERE id = ? AND user_id = ?", (replay_id, user))
+    if row is None:
+        raise HTTPException(status_code=404, detail="ไม่พบ replay")
+    return json.loads(row[0])
+
+@app.delete("/replays/{replay_id}")
+def delete_replay(replay_id: int, user: str = Depends(current_user)):
+    database.execute("DELETE FROM replays WHERE id = ? AND user_id = ?", (replay_id, user))
+    return {"ok": True}
 
 @app.post("/attempts")
 def save_attempt(body: AttemptIn, user: str = Depends(current_user)):
