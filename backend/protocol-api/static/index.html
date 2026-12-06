@@ -554,7 +554,6 @@ td.empty{text-align:center;color:var(--muted);padding:28px 12px;white-space:norm
     <div class="rezero-bar" id="encRezero" role="alert" hidden></div>
     <div class="enc-tel" id="encTel"></div>
     <p class="sett-hint" id="encFwZero" data-i18n="eFwZero" hidden></p>
-    <label class="enc-opt"><input type="checkbox" id="encSendV"><span data-i18n="eSendV"></span></label>
     <div class="tbl-wrap"><table>
       <thead><tr><th data-i18n="eJoint">Joint</th><th data-i18n="eEnc">Encoder</th><th data-i18n="eCpr">CPR</th><th data-i18n="eOffset">Offset</th><th data-i18n="eHome">Zero = real value (°/mm)</th><th data-i18n="eInvert">Invert</th><th data-i18n="eAct">Action</th><th data-i18n="eValue">Value</th><th data-i18n="eLive">Live net (raw)</th></tr></thead>
       <tbody id="encRows"></tbody>
@@ -1191,12 +1190,6 @@ async function rezeroFetch(){      // หน้า Simulation ไม่มี po
   try { const st = await encApi('/encoder/state'); rezeroSrv = !!st.needs_rezero; if (ws.needsRezero && ws.zeroed.size && st.needs_rezero === false) { ws.needsRezero = false; ws.zeroed.clear(); ws.det.clear(); } } catch (e) {}
   rezeroRender();
 }
-$('encSendV').checked = hapticSendV;
-$('encSendV').addEventListener('change', e => {      // Trig3 (แรงดันกลับบอร์ด) ปกติปิด: เก็บใน localStorage
-  hapticSendV = e.target.checked; haptic.model.send_v = hapticSendV;
-  try { localStorage.setItem('sim.sendV', hapticSendV ? '1' : '0'); } catch (x) {}
-  if (!hapticSendV) hapticRelease();                 // เคยส่งแรงไปแล้ว -> ปล่อย V=0 ครั้งเดียว (ถ้าไม่เคยส่ง last=null จึงไม่เขียนอะไร)
-});
 
 // ---- 3D mechanism (พอร์ตจาก calculate_kinematics / get_transform ใน encoder_debugger.py ผ่าน HapticModel.getTransform / needleTip) ----
 // เรขาคณิตตาม reference: pitch รอบ y แล้ว yaw รอบ z, จุดหมุน pivot (0,0,L_OFFSET=0.01 m), ปลายเข็ม (0,0,L_OFFSET + x) โดย x = linear mm ตรงๆ
