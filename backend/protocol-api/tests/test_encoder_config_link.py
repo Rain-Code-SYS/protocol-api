@@ -7,6 +7,8 @@ import time
 import unittest
 from unittest import mock
 
+import encoder_service
+
 import requests
 
 from encoder_service import DEFAULT_CONFIG, EncoderService, home_counts
@@ -19,6 +21,21 @@ CONFIG = {
     "Joint_PITCH": {"encoder_id": "Enc_3", "cpr": 1600, "offset": 0, "home_val": 90.0, "invert": True},
     "Linear_INS": {"encoder_id": "Enc_1", "cpr": 1600, "offset": 50, "home_val": -10.0, "invert": False},
 }
+
+_unlock = mock.patch.object(encoder_service, "HARDWARE_LOCKED", False)   # ทดสอบพฤติกรรมแก้ค่าได้; ตัวล็อกทดสอบใน test_encoder_lock.py
+
+
+_PITCH_HOME = encoder_service.DEFAULT_CONFIG["Joint_PITCH"]["home_val"]
+
+
+def setUpModule():
+    _unlock.start()
+    encoder_service.DEFAULT_CONFIG["Joint_PITCH"]["home_val"] = 90.0   # เทสต์กลไกเดิมอ้างท่าอ้างอิง reference (pitch 90°); ค่าจริงของผลิตภัณฑ์ทดสอบใน test_encoder_lock.py
+
+
+def tearDownModule():
+    encoder_service.DEFAULT_CONFIG["Joint_PITCH"]["home_val"] = _PITCH_HOME
+    _unlock.stop()
 
 
 def make_model():
@@ -80,7 +97,8 @@ class LoadersTests(unittest.TestCase):
         path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "encoder_config.json")
         with open(path, encoding="utf-8") as f:
             data = json.load(f)
-        self.assertEqual({k: data[k] for k in DEFAULT_CONFIG}, DEFAULT_CONFIG)
+        expected = {j: {**c, **({"home_val": _PITCH_HOME} if j == "Joint_PITCH" else {})} for j, c in DEFAULT_CONFIG.items()}   # ค่าจริงของผลิตภัณฑ์ (ไม่ใช่ที่ hook ของโมดูลปรับเป็น 90)
+        self.assertEqual({k: data[k] for k in DEFAULT_CONFIG}, expected)
         self.assertTrue(data["needs_rezero"])
         make_model().apply_encoder_config(data)
 

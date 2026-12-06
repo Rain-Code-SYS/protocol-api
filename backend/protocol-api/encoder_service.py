@@ -36,9 +36,22 @@ PING_PERIOD_S = 0.02            # ~50 Hz
 # ค่าตั้งต้นตาม reference (encoder_debugger / encoder_config.json) + home_val ตาม MIGRATION_SPEC §10
 DEFAULT_CONFIG: Dict[str, Dict[str, Any]] = {
     "Joint_YAW": {"encoder_id": "Enc_3", "cpr": ENC_CPR, "offset": 0, "home_val": 0.0, "invert": False},
-    "Joint_PITCH": {"encoder_id": "Enc_2", "cpr": ENC_CPR, "offset": 0, "home_val": 90.0, "invert": True},
+    "Joint_PITCH": {"encoder_id": "Enc_2", "cpr": ENC_CPR, "offset": 0, "home_val": 63.5, "invert": True},
     "Linear_INS": {"encoder_id": "Enc_1", "cpr": LINEAR_CPR, "offset": 0, "home_val": -10.0, "invert": False},
 }
+
+
+# ล็อกค่าฮาร์ดแวร์: encoder_id / cpr / home_val / invert ยึดตาม DEFAULT_CONFIG เสมอ (หน้า Settings ไม่ให้ผู้ใช้แก้แล้ว)
+# จะเปลี่ยนค่าเหล่านี้ให้แก้ DEFAULT_CONFIG ด้านบน; offset ยังเก็บต่อผู้ใช้ (ตั้งโดย Set Zero) | ENCODER_UNLOCK=1 = ปลดล็อก (ใช้ตอนทดสอบ/ปรับเทียบ)
+LOCKED_FIELDS = ("encoder_id", "cpr", "home_val", "invert")
+HARDWARE_LOCKED = not env_flag("ENCODER_UNLOCK")
+
+
+def _apply_lock(cfg: Dict[str, Dict[str, Any]]) -> None:
+    if HARDWARE_LOCKED:
+        for joint, item in cfg.items():
+            for f in LOCKED_FIELDS:
+                item[f] = DEFAULT_CONFIG[joint][f]
 
 
 def _finite_or_none(v: Any) -> Any:
@@ -106,6 +119,7 @@ def normalize_config(loaded: Any) -> Tuple[Dict[str, Dict[str, Any]], bool, Opti
     if len(set(encs)) != len(encs):   # ไฟล์พัง: ใช้การจับคู่ตาม reference
         for j in cfg:
             cfg[j]["encoder_id"] = DEFAULT_CONFIG[j]["encoder_id"]
+    _apply_lock(cfg)
     needs = loaded.get("needs_rezero")
     return cfg, (needs if isinstance(needs, bool) else False), legacy
 
@@ -239,6 +253,9 @@ class EncoderService:
                     if not isinstance(off, int) or isinstance(off, bool) or abs(off) > 2 ** 32:
                         raise ValueError(f"offset ของ '{key}' ต้องเป็นจำนวนเต็ม")
                     item["offset"] = off
+            if HARDWARE_LOCKED:   # ค่าที่ล็อกไว้ไม่เปลี่ยนตามที่ส่งมา (ไม่ถือว่าต้อง Set Zero ใหม่)
+                _apply_lock(cfg)
+                invalidate = False
             encs = [c["encoder_id"] for c in cfg.values()]
             if len(set(encs)) != len(encs):
                 raise ValueError("เลือกเอนโค้ดเดอร์ซ้ำกันหลายข้อต่อ")
@@ -282,7 +299,8 @@ class EncoderService:
             if joint == "Linear_INS":
                 cmd = f"ZERO_ENC;{sign * hc}" if zero_enc else "RESET_MEM"
             c["offset"] = 0 if zero_enc else raw_offset
-            c["home_val"] = hv
+            if not HARDWARE_LOCKED:
+                c["home_val"] = hv
             old = (self.needs_rezero, self._zeroed)
             self._zeroed = self._zeroed | {joint}
             if self._zeroed >= set(JOINTS):

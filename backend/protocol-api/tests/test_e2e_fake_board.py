@@ -29,6 +29,21 @@ OLD_CFG = {"Joint_YAW": {"encoder_id": "Enc_1", "ppr": 2048, "offset": 11},
            "Joint_PITCH": {"encoder_id": "Enc_2", "ppr": 800, "offset": 0},
            "Slider_MOTOR": {"encoder_id": "Enc_3", "ppr": 4096, "offset": 667}}
 
+_unlock = mock.patch.object(encoder_service, "HARDWARE_LOCKED", False)   # ทดสอบพฤติกรรมแก้ค่าได้; ตัวล็อกทดสอบใน test_encoder_lock.py
+
+
+_PITCH_HOME = encoder_service.DEFAULT_CONFIG["Joint_PITCH"]["home_val"]
+
+
+def setUpModule():
+    _unlock.start()
+    encoder_service.DEFAULT_CONFIG["Joint_PITCH"]["home_val"] = 90.0   # เทสต์กลไกเดิมอ้างท่าอ้างอิง reference (pitch 90°); ค่าจริงของผลิตภัณฑ์ทดสอบใน test_encoder_lock.py
+
+
+def tearDownModule():
+    encoder_service.DEFAULT_CONFIG["Joint_PITCH"]["home_val"] = _PITCH_HOME
+    _unlock.stop()
+
 
 def wait_for(cond, timeout=3.0):
     end = time.time() + timeout

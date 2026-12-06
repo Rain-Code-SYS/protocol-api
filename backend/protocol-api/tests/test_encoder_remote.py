@@ -6,10 +6,27 @@ import time
 import unittest
 from unittest import mock
 
+import encoder_service
+
 from auth_service import AuthService
 from db import Database
 from encoder_remote import DbEncoderService, EncoderHub
 from encoder_service import DEFAULT_CONFIG
+
+_unlock = mock.patch.object(encoder_service, "HARDWARE_LOCKED", False)   # ทดสอบพฤติกรรมแก้ค่าได้; ตัวล็อกทดสอบใน test_encoder_lock.py
+
+
+_PITCH_HOME = encoder_service.DEFAULT_CONFIG["Joint_PITCH"]["home_val"]
+
+
+def setUpModule():
+    _unlock.start()
+    encoder_service.DEFAULT_CONFIG["Joint_PITCH"]["home_val"] = 90.0   # เทสต์กลไกเดิมอ้างท่าอ้างอิง reference (pitch 90°); ค่าจริงของผลิตภัณฑ์ทดสอบใน test_encoder_lock.py
+
+
+def tearDownModule():
+    encoder_service.DEFAULT_CONFIG["Joint_PITCH"]["home_val"] = _PITCH_HOME
+    _unlock.stop()
 
 
 class RemoteEncoderTests(unittest.TestCase):
