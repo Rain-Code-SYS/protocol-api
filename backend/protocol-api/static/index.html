@@ -149,6 +149,7 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 20px}
 .panel h2{font-size:1.05rem;margin:0 0 10px}
 .hist-top{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:18px;margin-bottom:18px}
+.chart-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
 .kpis{display:grid;grid-template-columns:1fr 1fr;gap:18px}
 .kpi{display:flex;flex-direction:column;gap:6px;padding:14px 16px}
 .kpi small{font-size:.95rem}
@@ -522,7 +523,7 @@ td.empty{text-align:center;color:var(--muted);padding:28px 12px;white-space:norm
     </div>
   </div>
   <div class="hist-top">
-    <section class="panel"><h2 data-i18n="perf">Performance per attempt</h2><div id="chart"></div></section>
+    <section class="panel"><div class="chart-head"><h2 data-i18n="perf">Performance</h2><select class="range" id="chartMode" aria-label="Chart type"><option value="attempt" data-i18n="byAttempt">Per attempt</option><option value="time" data-i18n="byTime">Over time (weekly)</option></select></div><div id="chart"></div></section>
     <div class="kpis">
       <section class="panel kpi"><small data-i18n="kSucc">Success rate</small><b id="kSuccess">—</b><span class="hint" id="kPass"></span><div class="bar"><i id="kSuccessBar"></i></div></section>
       <section class="panel kpi"><small data-i18n="kTime">Avg. session time</small><b id="kTime">—</b></section>
@@ -663,7 +664,7 @@ const I18N = {
   diff:'Difficulty',easy:'Easy',med:'Medium',hard:'Hard',kase:'Case type',basic:'Basic',emer:'Emergency / Trauma',modeH:'Select training mode',
   tut:'Tutorial',gui:'Guide',bli:'Blind',tD1:'Interactive visual prompts',tD2:'and step-by-step guidance',gD1:'Real-time cue and feedback',gD2:'during the procedure',
   bD1:'Independent performance testing',bD2:'with no assistance',cancel:'Cancel',start:'Start',sav:'Saving...',saved:'Settings saved',saveErr:'Could not save your settings. Please try again.',
-  hTitle:'History & Analytics',r7:'Last 7 Days',r30:'Last 30 Days',r90:'Last 90 Days',rAll:'All time',export:'Export PDF',perf:'Performance per attempt',attemptN:'Attempt',attemptAxis:'Attempt number',
+  hTitle:'History & Analytics',r7:'Last 7 Days',r30:'Last 30 Days',r90:'Last 90 Days',rAll:'All time',export:'Export PDF',perf:'Performance',byAttempt:'Per attempt',byTime:'Over time (weekly)',attemptN:'Attempt',attemptAxis:'Attempt number',
   kSucc:'Success rate',kTime:'Avg. session time',kAcc:'Overall accuracy',kLat:'Latest score',past:'Past training sessions',thDate:'Date',thProc:'Procedure',
   thMode:'Training mode',thScore:'Score',thAct:'Actions',demo:'Sample data, for layout preview only',pass:'Pass: score ≥',noData:'No data yet',
   emptyRows:'No training sessions yet. Completed sessions will appear here.',week:'Week',view:'View',viewT:'Session details are not built yet',mU:'m',sU:'s',
@@ -676,7 +677,7 @@ const I18N = {
   diff:'ระดับความยาก',easy:'ง่าย',med:'ปานกลาง',hard:'ยาก',kase:'ประเภทเคส',basic:'พื้นฐาน',emer:'ฉุกเฉิน / บาดเจ็บ',modeH:'เลือกโหมดการฝึก',
   tut:'บทเรียน',gui:'แนะนำ',bli:'ทดสอบ',tD1:'คำแนะนำภาพแบบโต้ตอบ',tD2:'และการสอนทีละขั้นตอน',gD1:'ให้คำแนะนำแบบเรียลไทม์',gD2:'และผลตอบรับระหว่างทำหัตถการ',
   bD1:'ทดสอบทักษะด้วยตนเอง',bD2:'โดยไม่มีตัวช่วย',cancel:'ยกเลิก',start:'เริ่ม',sav:'กำลังบันทึก...',saved:'บันทึกการตั้งค่าแล้ว',saveErr:'ไม่สามารถบันทึกการตั้งค่าได้ กรุณาลองอีกครั้ง',
-  hTitle:'ประวัติและการวิเคราะห์',r7:'7 วันที่ผ่านมา',r30:'30 วันที่ผ่านมา',r90:'90 วันที่ผ่านมา',rAll:'ทั้งหมด',export:'ส่งออก PDF',perf:'ผลการฝึกในแต่ละครั้ง',attemptN:'ครั้งที่',attemptAxis:'จำนวนครั้งที่ฝึก',
+  hTitle:'ประวัติและการวิเคราะห์',r7:'7 วันที่ผ่านมา',r30:'30 วันที่ผ่านมา',r90:'90 วันที่ผ่านมา',rAll:'ทั้งหมด',export:'ส่งออก PDF',perf:'ผลการฝึก',byAttempt:'รายครั้ง',byTime:'ตามช่วงเวลา (รายสัปดาห์)',attemptN:'ครั้งที่',attemptAxis:'จำนวนครั้งที่ฝึก',
   kSucc:'อัตราผ่านเกณฑ์',kTime:'เวลาฝึกเฉลี่ย',kAcc:'ความแม่นยำโดยรวม',kLat:'คะแนนล่าสุด',past:'ประวัติการฝึก',thDate:'วันที่',thProc:'หัตถการ',
   thMode:'โหมดการฝึก',thScore:'คะแนน',thAct:'การดำเนินการ',demo:'ข้อมูลตัวอย่างสำหรับดูหน้าตาเท่านั้น',pass:'ผ่านเมื่อคะแนน ≥',noData:'ยังไม่มีข้อมูล',
   emptyRows:'ยังไม่มีประวัติการฝึก เมื่อฝึกเสร็จแล้วรายการจะแสดงที่นี่',week:'สัปดาห์',view:'ดู',viewT:'ยังไม่มีหน้ารายละเอียดของแต่ละครั้ง',mU:' นาที',sU:' วินาที',
@@ -2091,7 +2092,7 @@ function smooth(pts){
   }
   return d;
 }
-function chartSvg(items){   // items = [{label: ครั้งที่, score}] หนึ่งจุดต่อหนึ่งครั้งที่ฝึก
+function chartSvg(items, byTime){   // items = [{label, score}] | byTime = ค่าเฉลี่ยรายสัปดาห์ (เส้นโค้งแบบเดิม) ไม่งั้นหนึ่งจุดต่อหนึ่งครั้งที่ฝึก
   const L = 46, R = 540, T = 12, B = 208, y = v => B - (B-T)*v/100;
   let g = '';
   for (let v = 0; v <= 100; v += 20) g += '<line class="grid" x1="'+L+'" x2="'+R+'" y1="'+y(v)+'" y2="'+y(v)+'"/><text x="'+(L-8)+'" y="'+(y(v)+4)+'" text-anchor="end">'+(v ? v+'%' : '0')+'</text>';
@@ -2101,14 +2102,14 @@ function chartSvg(items){   // items = [{label: ครั้งที่, score}
   } else {
     const x = i => items.length === 1 ? (L+R)/2 : L + 20 + (R-L-40)*i/(items.length-1);
     const pts = items.map((w,i) => [x(i), y(w.score)]);
-    const step = Math.ceil(items.length/10);
+    const step = Math.ceil(items.length/(byTime ? 7 : 10));
     if (pts.length > 1){
-      const line = 'M' + pts.map(p => p[0] + ' ' + p[1]).join(' L');   // เส้นตรงต่อจุด: เส้นโค้งจะเลย 0/100% เมื่อคะแนนแกว่ง
+      const line = byTime ? smooth(pts) : 'M' + pts.map(p => p[0] + ' ' + p[1]).join(' L');   // รายครั้งใช้เส้นตรง: เส้นโค้งจะเลย 0/100% เมื่อคะแนนแกว่ง
       body += '<path d="'+line+' L'+pts[pts.length-1][0]+' '+B+' L'+pts[0][0]+' '+B+'Z" fill="url(#cg)" opacity=".5"/><path d="'+line+'" fill="none" stroke="url(#cl)" stroke-width="3" stroke-linecap="round"/>';
     }
-    body += pts.map((p,i) => '<circle cx="'+p[0]+'" cy="'+p[1]+'" r="'+(pts.length > 40 ? 2.5 : 4.5)+'" fill="var(--accent)"><title>'+esc(t('attemptN')+' '+items[i].label+': '+items[i].score+'%')+'</title></circle>').join('');
+    body += pts.map((p,i) => '<circle cx="'+p[0]+'" cy="'+p[1]+'" r="'+(pts.length > 40 ? 2.5 : 4.5)+'" fill="var(--accent)"><title>'+esc((byTime ? items[i].label : t('attemptN')+' '+items[i].label)+': '+Math.round(items[i].score*10)/10+'%')+'</title></circle>').join('');
     body += items.map((w,i) => i % step ? '' : '<text x="'+x(i)+'" y="'+(B+20)+'" text-anchor="middle">'+esc(w.label)+'</text>').join('');
-    body += '<text x="'+((L+R)/2)+'" y="'+(B+38)+'" text-anchor="middle">'+esc(t('attemptAxis'))+'</text>';
+    if (!byTime) body += '<text x="'+((L+R)/2)+'" y="'+(B+38)+'" text-anchor="middle">'+esc(t('attemptAxis'))+'</text>';
   }
   return '<svg class="chart" viewBox="0 0 560 250" role="img" aria-label="' + t('perf') + '"><defs><linearGradient id="cl" x1="0" x2="1"><stop offset="0" style="stop-color:var(--accent)"/><stop offset="1" style="stop-color:var(--brand)"/></linearGradient><linearGradient id="cg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--brand);stop-opacity:.45"/><stop offset="1" style="stop-color:var(--brand);stop-opacity:0"/></linearGradient></defs>' + g + body + '</svg>';
 }
@@ -2125,8 +2126,17 @@ function renderHistory(list, demo){
   $('kAcc').textContent = n ? avg(s => s.score).toFixed(1) + '%' : '—';
   $('kLatest').textContent = n ? rows[n-1].score + '%' : '—';
   $('spark').innerHTML = n > 1 ? '<svg viewBox="0 0 160 40" preserveAspectRatio="none"><path d="' + smooth(rows.map((s,i) => [i*160/(n-1), 38 - s.score*0.36])) + '" fill="none" stroke="var(--accent)" stroke-width="2"/></svg>' : '';
-  const all = list.slice().sort((a,b) => a.date - b.date);   // เลขครั้ง = ลำดับจากทุกครั้งที่ฝึก (ไม่เปลี่ยนเมื่อเปลี่ยนช่วงวันที่)
-  $('chart').innerHTML = chartSvg(rows.map(s => ({label: all.indexOf(s) + 1, score: s.score})));
+  if ($('chartMode').value === 'time') {   // ค่าเฉลี่ยรายสัปดาห์ (นับจากครั้งแรกในช่วงที่เลือก)
+    const weeks = [];
+    rows.forEach(s => {
+      const k = Math.floor((s.date - rows[0].date) / (7*864e5));
+      (weeks[k] = weeks[k] || {label:t('week') + ' ' + (k+1), sum:0, c:0}).sum += s.score; weeks[k].c++;
+    });
+    $('chart').innerHTML = chartSvg(Array.from(weeks).filter(Boolean).map(w => ({label: w.label, score: w.sum/w.c})), true);
+  } else {
+    const all = list.slice().sort((a,b) => a.date - b.date);   // เลขครั้ง = ลำดับจากทุกครั้งที่ฝึก (ไม่เปลี่ยนเมื่อเปลี่ยนช่วงวันที่)
+    $('chart').innerHTML = chartSvg(rows.map(s => ({label: all.indexOf(s) + 1, score: s.score})), false);
+  }
   $('rows').innerHTML = n ? rows.slice().reverse().map((s,i) => {
     const cls = s.score >= PASS_SCORE ? 'hi' : s.score >= 60 ? 'mid' : 'lo';
     return '<tr><td>' + (i+1) + '.&nbsp; ' + fmtDate(s.date) + '</td><td>' + esc(s.procedure) + '</td><td>' + esc(tv(s.age)) + '</td><td>' + esc(tv(s.difficulty)) + '</td><td>' + esc(tv(s.caseType)) + '</td><td><span class="pill ' + esc(s.mode) + '">' + esc(tv(s.mode)) + '</span></td><td><div class="score ' + cls + '"><div class="bar"><i style="width:' + s.score + '%"></i></div><span>' + s.score + '%</span></div></td><td>' + (s.replay_id ? '<button type="button" class="view-btn" data-rp="' + s.replay_id + '" title="' + t('rpWatch') + '">&#9654; ' + t('rpWatch') + '</button> <button type="button" class="view-btn" data-rpdl="' + s.replay_id + '" title="' + t('rpSave') + '">JSON</button>' : '<button type="button" class="view-btn" disabled title="' + t('viewT') + '">' + t('view') + '</button>') + '</td></tr>';
@@ -2137,6 +2147,8 @@ function refreshHistory(){
   renderHistory(demo ? sampleSessions() : historyData, demo);
 }
 $('range').addEventListener('change', refreshHistory);
+try { if (localStorage.getItem('sim.chart') === 'time') $('chartMode').value = 'time'; } catch (e) {}   // จำแบบกราฟที่เลือกไว้
+$('chartMode').addEventListener('change', e => { try { localStorage.setItem('sim.chart', e.target.value); } catch (x) {} refreshHistory(); });
 $('exportPdf').addEventListener('click', () => window.print());
 
 // Dashboard / setup routing: #thoracentesis, #paracentesis, #pericardiocentesis open the setup page
