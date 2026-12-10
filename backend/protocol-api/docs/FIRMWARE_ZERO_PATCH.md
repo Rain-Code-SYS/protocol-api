@@ -9,7 +9,7 @@ Status: draft proposal only. The reference firmware (`reference/low-lvl/.../PROJ
 - Today the only available command is `RESET_MEM` (`main.c:174`): it calls `Haptic_ResetMemory()` (x_mm, v_mms, x_max, prev_x_mm = 0) but does not move `enc1_val`. It cannot align the two.
 - `ZERO_ENC;<counts>` sets `enc1_val = <counts>` (NOT 0) so firmware x == host x, then resets the haptic memory.
 
-`<counts>` = `home_counts(Linear_INS, home_val, cpr)` = `round((2*home_val/D)/(2*pi)*cpr)`, D = 19.01 mm, cpr = 2400 (Linear, E38-S6-600) -> for `home_val = -10` this is **-402**.
+`<counts>` = `home_counts(Linear_INS, home_val, cpr)` = `round((2*home_val/D)/(2*pi)*cpr)`, D = 19.1 mm, cpr = 2400 (Linear, E38-S6-600) -> for `home_val = -10` this is **-402**.
 
 ## Host behaviour
 

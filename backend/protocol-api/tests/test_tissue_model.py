@@ -80,7 +80,7 @@ class SkinForceDiffersByAgeTests(unittest.TestCase):
 
 class HapticConstantsTests(unittest.TestCase):
     def test_contract_values(self):
-        self.assertEqual((PULLEY_PD_MM, ENC_CPR, L_OFFSET_M), (19.01, 1600, 0.01))
+        self.assertEqual((PULLEY_PD_MM, ENC_CPR, L_OFFSET_M), (19.1, 1600, 0.01))
         self.assertEqual(LINEAR_CPR, 2400)
         self.assertEqual((HAPTIC_X_P, HAPTIC_X_TRANS, HAPTIC_X_PLEURA, HAPTIC_DELTA), (4.0, 12.0, 25.0, 1.5))
         self.assertEqual(DEFAULT_HOME, {"Joint_YAW": 0.0, "Joint_PITCH": 90.0, "Linear_INS": -10.0})
@@ -155,10 +155,10 @@ class KinematicsHandCalcTests(unittest.TestCase):
     def test_linear_cpr_counts_is_one_pulley_circumference(self):
         # Linear encoder E38-S6-600: 600 PPR x4 = 2400 counts/rev (differs from the reference's 1600)
         self.assertAlmostEqual(theta(1600), 2 * math.pi)               # yaw/pitch default cpr 1600
-        self.assertAlmostEqual(linear_mm(2400, cpr=LINEAR_CPR), math.pi * 19.01)
-        self.assertAlmostEqual(linear_mm(2400, cpr=LINEAR_CPR), 59.72, places=2)
-        self.assertAlmostEqual(linear_mm(1731, cpr=LINEAR_CPR), 43.08, delta=0.01)   # measured full stroke ~44 mm
-        self.assertAlmostEqual(linear_mm(800), 29.86, places=2)
+        self.assertAlmostEqual(linear_mm(2400, cpr=LINEAR_CPR), math.pi * 19.1)
+        self.assertAlmostEqual(linear_mm(2400, cpr=LINEAR_CPR), 60.00, places=2)
+        self.assertAlmostEqual(linear_mm(1731, cpr=LINEAR_CPR), 43.28, delta=0.01)   # measured full stroke ~44 mm
+        self.assertAlmostEqual(linear_mm(800), 30.00, places=2)
 
     def test_400_counts_is_90_degrees(self):
         self.assertAlmostEqual(joint_value("Joint_YAW", 400), 90.0)
@@ -168,7 +168,7 @@ class KinematicsHandCalcTests(unittest.TestCase):
     def test_offset_and_invert(self):
         self.assertAlmostEqual(joint_value("Joint_YAW", 500, offset=100), 90.0)
         self.assertAlmostEqual(joint_value("Joint_YAW", 500, offset=100, invert=True), -90.0)
-        self.assertAlmostEqual(linear_mm(1700, offset=100, invert=True), -math.pi * 19.01)
+        self.assertAlmostEqual(linear_mm(1700, offset=100, invert=True), -math.pi * 19.1)
         self.assertAlmostEqual(theta(1000, cpr=2000), math.pi)
         with self.assertRaises(ValueError):
             theta(1, cpr=0)
@@ -176,7 +176,7 @@ class KinematicsHandCalcTests(unittest.TestCase):
             joint_value("Slider_MOTOR", 1)
 
     def test_home_counts(self):
-        self.assertEqual(home_counts("Linear_INS", -10.0, LINEAR_CPR), -402)      # round(-10 / 0.024884) = -401.9
+        self.assertEqual(home_counts("Linear_INS", -10.0, LINEAR_CPR), -400)      # round(-10 / 0.025013) = -399.8
         self.assertEqual(home_counts("Joint_PITCH", 90.0), 400)
         self.assertEqual(home_counts("Joint_YAW", 0.0), 0)
         self.assertEqual(home_counts("Joint_YAW", 180.0), 800)
@@ -196,8 +196,8 @@ class KinematicsHandCalcTests(unittest.TestCase):
                 self.assertAlmostEqual(got, hv, delta=0.05 if joint == "Linear_INS" else 0.1)
 
     def test_offset_for_zero_hand_values(self):
-        self.assertEqual(offset_for_zero(1000, -402), 1402)
-        self.assertEqual(offset_for_zero(1000, -402, invert=True), 598)
+        self.assertEqual(offset_for_zero(1000, -400), 1400)
+        self.assertEqual(offset_for_zero(1000, -400, invert=True), 600)
 
 
 class TransformTests(unittest.TestCase):
@@ -252,18 +252,18 @@ class DepthFormulaTests(unittest.TestCase):
 
     def test_depth_is_linear_mm_without_free_before(self):
         m = make_model()
-        self.assertAlmostEqual(m.pose(2400, 0, 0)["depth_mm"], 59.72, places=2)
+        self.assertAlmostEqual(m.pose(2400, 0, 0)["depth_mm"], 60.00, places=2)
         self.assertAlmostEqual(m.pose(0, 0, 0)["depth_mm"], 0.0)
-        self.assertAlmostEqual(m.pose(-402, 0, 0)["depth_mm"], -10.0, delta=0.004)
+        self.assertAlmostEqual(m.pose(-400, 0, 0)["depth_mm"], -10.0, delta=0.004)
         m.free_before = 0.5                              # เปลี่ยน free_before ไม่กระทบความลึก
-        self.assertAlmostEqual(m.pose(-402, 0, 0)["depth_mm"], -10.0, delta=0.004)
+        self.assertAlmostEqual(m.pose(-400, 0, 0)["depth_mm"], -10.0, delta=0.004)
 
     def test_depth_comes_from_linear_channel_not_other_encoders(self):
         m = make_model()
         a = m.pose(100, 0, 0)["depth_mm"]
         b = m.pose(100, 999, -999)["depth_mm"]
         self.assertAlmostEqual(a, b)
-        self.assertAlmostEqual(a, 100 * math.pi * 19.01 / 2400)
+        self.assertAlmostEqual(a, 100 * math.pi * 19.1 / 2400)
 
     def test_pose_angles(self):
         m = make_model()
@@ -276,7 +276,7 @@ class DepthFormulaTests(unittest.TestCase):
     def test_invert_flips_direction(self):
         m = make_model()
         m.apply_encoder_config(self.config(linear_invert=True))
-        self.assertAlmostEqual(m.pose(-2400, 0, 0)["depth_mm"], 59.72, places=2)
+        self.assertAlmostEqual(m.pose(-2400, 0, 0)["depth_mm"], 60.00, places=2)
 
     @staticmethod
     def config(linear_invert=False, linear_offset=0):
@@ -290,9 +290,9 @@ class DepthFormulaTests(unittest.TestCase):
 
     def test_apply_encoder_config_new_shape(self):
         m = make_model()
-        m.apply_encoder_config(self.config(linear_offset=1402))
-        self.assertEqual(m.axes["linear"].offset, 1402)
-        self.assertAlmostEqual(m.pose(1402, 0, 0)["depth_mm"], 0.0)         # raw = offset -> ผิวหนัง
+        m.apply_encoder_config(self.config(linear_offset=1400))
+        self.assertEqual(m.axes["linear"].offset, 1400)
+        self.assertAlmostEqual(m.pose(1400, 0, 0)["depth_mm"], 0.0)         # raw = offset -> ผิวหนัง
         self.assertAlmostEqual(m.pose(1000, 0, 0)["depth_mm"], -10.0, delta=0.004)   # raw = offset + home_counts
 
     def test_apply_encoder_config_missing_home_uses_default_and_old_shape_rejected(self):

@@ -47,9 +47,9 @@ class LayoutTests(unittest.TestCase):
         # measured on the real device: ~1727 counts x (pi*D/LINEAR_CPR) mm/count = ~43.0 mm stroke; minus 10 mm free travel
         stroke_mm = 1727 * math.pi * PULLEY_PD_MM / LINEAR_CPR
         max_reach = (stroke_mm - m.free_before / MM) * MM
-        self.assertAlmostEqual(max_reach, 33.0 * MM, delta=0.1 * MM)
+        self.assertAlmostEqual(max_reach, 33.2 * MM, delta=0.1 * MM)
         self.assertLess(m.x_lung, max_reach)
-        self.assertLessEqual(m.x_lung, max_reach - 2 * MM)   # margin >= 2 mm (30.5 vs ~33.0)
+        self.assertLessEqual(m.x_lung, max_reach - 2 * MM)   # margin >= 2 mm (30.5 vs ~33.2)
         self.assertGreater(m.needle_stroke - m.free_before, m.x_lung)
 
     def test_layout_exceeding_stroke_rejected(self):

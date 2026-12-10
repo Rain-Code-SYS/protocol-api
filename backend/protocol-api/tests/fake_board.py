@@ -24,7 +24,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 RX_BUFFER_SIZE = 64
 TELEMETRY_PERIOD_MS = 2
-MM_PER_COUNT = 3.14159265358979 * 19.01 / 2400.0     # = pi*D/LINEAR_CPR (Linear E38-S6-600 600 PPR x4); firmware ENC1_MM_PER_COUNT must match
+MM_PER_COUNT = 3.14159265358979 * 19.1 / 2400.0     # = pi*D/LINEAR_CPR (Linear E38-S6-600 600 PPR x4); firmware ENC1_MM_PER_COUNT must match
 FORCE_MAX_N = 12.0
 V_MAX = 3.3
 
@@ -307,4 +307,4 @@ class FakeSerialModule:
 
 def counts_for_mm(mm: float) -> int:
     """host home_counts for a Linear mm value (reference formula)."""
-    return int(round(((2.0 * mm) / 19.01) / (2.0 * math.pi) * 2400))
+    return int(round(((2.0 * mm) / 19.1) / (2.0 * math.pi) * 2400))

@@ -220,7 +220,7 @@ class ServiceTests(unittest.TestCase):
     def test_home_counts_reference_values(self):
         self.assertEqual(home_counts("Joint_YAW", 0, 1600), 0)
         self.assertEqual(home_counts("Joint_PITCH", 90, 1600), 400)
-        self.assertEqual(home_counts("Linear_INS", -10, 2400), -402)
+        self.assertEqual(home_counts("Linear_INS", -10, 2400), -400)
 
     def test_zero_round_trip_deg_and_mm(self):
         self.live(e1=5000, e2=777, e3=-1234)   # yaw = Enc_3, pitch = Enc_2
@@ -231,16 +231,16 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(r["offset"], 777 + 200)   # pitch invert: offset = raw + home_counts
         self.assertAlmostEqual(r["value"], 45.0)
         self.assertEqual(self.svc.config["Joint_PITCH"]["home_val"], 45.0)
-        r = self.svc.zero("Linear_INS")      # home -10 mm = -402 counts (cpr 2400: 10 / 0.024884 = 401.9)
-        self.assertEqual(r["offset"], 5000 + 402)
+        r = self.svc.zero("Linear_INS")      # home -10 mm = -400 counts (cpr 2400: 10 / 0.025013 = 399.8)
+        self.assertEqual(r["offset"], 5000 + 400)
         self.assertEqual(r["unit"], "mm")
-        self.assertAlmostEqual(r["value"], -402 * math.pi * 19.01 / 2400, places=9)
-        self.assertAlmostEqual(r["value"], -10.0, delta=0.5 * math.pi * 19.01 / 2400)
+        self.assertAlmostEqual(r["value"], -400 * math.pi * 19.1 / 2400, places=9)
+        self.assertAlmostEqual(r["value"], -10.0, delta=0.5 * math.pi * 19.1 / 2400)
         st = self.svc.state()
         self.assertAlmostEqual(st["joints"]["Linear_INS"]["value"], r["value"])
         self.assertEqual(st["joints"]["Joint_PITCH"]["net"], 200)
         saved = _jload(self.path)
-        self.assertEqual(saved["Linear_INS"]["offset"], 5402)
+        self.assertEqual(saved["Linear_INS"]["offset"], 5400)
 
     def test_zero_with_invert(self):
         self.live(e2=100)
@@ -272,8 +272,8 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(rd.commands, ["RESET_MEM"])    # ข้อต่ออื่นไม่ส่งคำสั่ง
         with mock.patch.dict(os.environ, {"FIRMWARE_ZERO_ENC": "1"}):
             r = self.svc.zero("Linear_INS")
-        self.assertEqual(rd.commands[-1], "ZERO_ENC;-402")
-        self.assertEqual(r["command"], "ZERO_ENC;-402")
+        self.assertEqual(rd.commands[-1], "ZERO_ENC;-400")
+        self.assertEqual(r["command"], "ZERO_ENC;-400")
 
     # ---------- board reset ----------
     def test_ts_rollback_flags_rezero(self):

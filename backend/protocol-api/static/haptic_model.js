@@ -22,7 +22,7 @@
   const AXIS_JOINTS = {yaw: 'Joint_YAW', pitch: 'Joint_PITCH', linear: 'Linear_INS'};
   const RAD = Math.PI / 180;
   // ค่าคงที่แหล่งเดียว: ชื่อ/ค่าเดียวกับ tissue_model.py (Python เป็นต้นทาง ล็อกด้วย tests/haptic_vectors.json)
-  const PULLEY_PD_MM = 19.01;     // D (mm) | linear_mm = theta * D / 2  (Linear: 2400 counts = pi*D = 59.72 mm)
+  const PULLEY_PD_MM = 19.1;     // D (mm) | linear_mm = theta * D / 2  (Linear: 2400 counts = pi*D = 60.00 mm)
   const ENC_CPR = 1600;           // counts ต่อรอบ (หลัง x4) ของ yaw/pitch (ยังไม่ยืนยัน)
   const LINEAR_CPR = 2400;        // Linear: E38-S6-600 (600 PPR x4) ต่างจาก reference
   const L_OFFSET_M = 0.01;        // pivot -> จุดเริ่มเข็มบนแกน z (m)

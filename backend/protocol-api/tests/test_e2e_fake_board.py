@@ -311,10 +311,10 @@ class ServiceE2E(ServiceBase, unittest.TestCase):
         self.assertAlmostEqual(r_p["value"], 90.0, places=9)
         self.assertTrue(self.svc.state()["needs_rezero"])         # Linear not zeroed yet
         r_l = self.svc.zero("Linear_INS", -10.0)
-        self.assertEqual(r_l["offset"], 0 + 402)                   # home_counts(-10 mm) = -402
-        self.assertEqual(counts_for_mm(-10.0), -402)
+        self.assertEqual(r_l["offset"], 0 + 400)                   # home_counts(-10 mm) = -400
+        self.assertEqual(counts_for_mm(-10.0), -400)
         self.assertEqual(r_l["home_val"], -10.0)
-        self.assertAlmostEqual(r_l["value"], -402 * MM_PER_COUNT, places=9)   # quantised: -10.003 mm, not -10
+        self.assertAlmostEqual(r_l["value"], -400 * MM_PER_COUNT, places=9)   # quantised: -10.003 mm, not -10
         self.assertAlmostEqual(r_l["value"], -10.0, delta=0.5 * MM_PER_COUNT)
         self.assertEqual(r_l["unit"], "mm")
         self.assertFalse(self.svc.state()["needs_rezero"])
@@ -328,8 +328,8 @@ class ServiceE2E(ServiceBase, unittest.TestCase):
         self.assertAlmostEqual(j["Joint_PITCH"]["value"], 90.0, places=9)
         # another mm home
         r5 = self.svc.zero("Linear_INS", 5.0)
-        self.assertEqual(counts_for_mm(5.0), 201)
-        self.assertAlmostEqual(r5["value"], 201 * MM_PER_COUNT, places=9)
+        self.assertEqual(counts_for_mm(5.0), 200)
+        self.assertAlmostEqual(r5["value"], 200 * MM_PER_COUNT, places=9)
         # persisted + reloaded
         again = EncoderService(self.path)
         self.assertEqual(again.config["Linear_INS"]["home_val"], 5.0)
@@ -421,8 +421,8 @@ class ServiceZeroEncE2E(ServiceBase, unittest.TestCase):
     def test_zero_linear_sends_zero_enc_minus_402(self):
         self.connect()
         r = self.svc.zero("Linear_INS")
-        self.assertEqual(r["command"], "ZERO_ENC;-402")
-        self.assertTrue(wait_for(lambda: self.board.zero_enc_loads == [-402] or not self.pump(2)))
+        self.assertEqual(r["command"], "ZERO_ENC;-400")
+        self.assertTrue(wait_for(lambda: self.board.zero_enc_loads == [-400] or not self.pump(2)))
         self.assertEqual(self.board.mem_resets, 1)
 
     def test_host_value_stays_correct_after_zero_enc_DEFECT_D1(self):
@@ -430,7 +430,7 @@ class ServiceZeroEncE2E(ServiceBase, unittest.TestCase):
         jumps by -offset (here -10 mm -> about -20 mm).  After ZERO_ENC the Linear offset must be 0."""
         self.connect()
         r = self.svc.zero("Linear_INS")
-        self.assertTrue(wait_for(lambda: self.board.zero_enc_loads == [-402] or not self.pump(2)))
+        self.assertTrue(wait_for(lambda: self.board.zero_enc_loads == [-400] or not self.pump(2)))
         self.pump(10)
         self.assertAlmostEqual(self.svc.state()["joints"]["Linear_INS"]["value"], r["value"], delta=0.05)
 
@@ -491,7 +491,7 @@ class TissueFlowE2E(unittest.TestCase):
                 svc.zero(j)
             m = tissue_model.TissueResistanceModel()
             m.apply_encoder_config(svc.config)
-            self.assertEqual(m.axes["linear"].offset, 402)
+            self.assertEqual(m.axes["linear"].offset, 400)
             marks, errs = {}, []
             while board.now_ms < 1200:
                 board.advance(2)
@@ -502,7 +502,7 @@ class TissueFlowE2E(unittest.TestCase):
                     step = m.step(ts, e1, e2, e3)
                     t = ts - 5000                                       # fake time of this sample
                     truth = (traj(t)[0] - Trajectory.counts_for_depth(0.0)) * MM_PER_COUNT   # depth below skin (mm)
-                    errs.append(abs(step["x"] * 1000 - truth - (-402 * MM_PER_COUNT + 10.0)))
+                    errs.append(abs(step["x"] * 1000 - truth - (-400 * MM_PER_COUNT + 10.0)))
                     for name, tt in (("skin_puncture", 400), ("muscle", 600), ("pleura", 900)):
                         if abs(t - tt) <= 1:
                             marks[name] = step["x"] * 1000
@@ -513,7 +513,7 @@ class TissueFlowE2E(unittest.TestCase):
             self.assertAlmostEqual(marks["muscle"], 12.0, delta=0.1)
             self.assertAlmostEqual(marks["pleura"], 25.0, delta=0.1)
             # host depth is -10.003 at the hard stop (x = 0 at the skin); stock firmware counts raw enc1 from boot (x = 0 there)
-            self.assertAlmostEqual(marks["hard_stop"][0], -402 * MM_PER_COUNT, places=6)
+            self.assertAlmostEqual(marks["hard_stop"][0], -400 * MM_PER_COUNT, places=6)
             self.assertAlmostEqual(marks["hard_stop"][1], 0.0, places=9)
             self.assertIsNone(m.process_encoder(5000, 0, 0, 400))   # Trig3 off by default
             self.assertLess(m.x_pleura * 1000 + 1.5, m.x_lung * 1000)
@@ -586,7 +586,7 @@ def build_fixture():
     text = raw.decode("latin-1")
     lines = [l for l in re.split(r"\r?\n", text)]
     parsed = []
-    cfg = {"offset": {"enc1": 402, "enc2": 523, "enc3": 37}}
+    cfg = {"offset": {"enc1": 400, "enc2": 523, "enc3": 37}}
     for l in lines:
         if not l.strip():
             continue
@@ -600,7 +600,7 @@ def build_fixture():
             m = tissue_model
             j = {"yaw_deg": m.joint_value("Joint_YAW", dpar[3], 37, 1600, False),
                  "pitch_deg": m.joint_value("Joint_PITCH", dpar[2], 523, 1600, True),
-                 "linear_mm": m.linear_mm(dpar[1], 402, 2400, False)}
+                 "linear_mm": m.linear_mm(dpar[1], 400, 2400, False)}
             item["joints"] = j
             item["tip"] = list(m.needle_tip(math.radians(j["yaw_deg"]), math.radians(j["pitch_deg"]), j["linear_mm"]))
         elif ppar:
@@ -617,7 +617,7 @@ def build_fixture():
     return {"baud": BAUD, "chunks": [c.decode("latin-1") for c in chunks], "lines": parsed,
             "config": {"Joint_YAW": {"encoder_id": "Enc_3", "cpr": 1600, "offset": 37, "home_val": 0.0, "invert": False},
                        "Joint_PITCH": {"encoder_id": "Enc_2", "cpr": 1600, "offset": 523, "home_val": 90.0, "invert": True},
-                       "Linear_INS": {"encoder_id": "Enc_1", "cpr": 2400, "offset": 402, "home_val": -10.0, "invert": False}}}
+                       "Linear_INS": {"encoder_id": "Enc_1", "cpr": 2400, "offset": 400, "home_val": -10.0, "invert": False}}}
 
 
 class FixtureE2E(unittest.TestCase):

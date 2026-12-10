@@ -107,10 +107,10 @@ def build_kinematics():
     homes = [{"joint": j, "home_val": h, "cpr": c, "counts": home_counts(j, h, c)}
              for j, hs in (("Joint_YAW", (0.0, 90.0, -45.0, 12.34, 180.0, 0.1125)),
                            ("Joint_PITCH", (90.0, 0.0, 30.5, -90.0)),
-                           ("Linear_INS", (-10.0, 0.0, 59.72, 25.0, -0.0187, 0.0187)))
+                           ("Linear_INS", (-10.0, 0.0, 60.00, 25.0, -0.0187, 0.0187)))
              for h in hs for c in (1600, 2000, 2400)]
     zeros = [{"raw": r, "home_counts": h, "invert": inv, "offset": offset_for_zero(r, h, inv)}
-             for r, h, inv in ((1000, -402, False), (1000, -402, True), (-5, 400, False), (-5, 400, True))]
+             for r, h, inv in ((1000, -400, False), (1000, -400, True), (-5, 400, False), (-5, 400, True))]
     pts = [[0, 0, 0.01], [0, 0, -0.01], [0.006, 0, 0.005], [0.1, -0.2, 0.3], [0, 0, 0]]
     transforms = []
     for yaw, pitch in ((0.0, 0.0), (0.0, math.pi / 2), (-math.pi / 2, math.pi / 2), (0.3, 1.2), (-2.5, 0.7), (3.0, -1.0)):

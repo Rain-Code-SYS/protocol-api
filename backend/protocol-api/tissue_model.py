@@ -31,9 +31,9 @@ AGE_SKIN_PROFILES: Dict[int, Dict[str, Any]] = {
 # 🔩 ค่าคงที่แหล่งเดียว (Python เป็นต้นทาง, static/haptic_model.js ใช้ชื่อเดียวกัน, tests/haptic_vectors.json ล็อกให้ตรง)
 #   อ้างอิง reference/low-lvl: encoder_debugger.py (D, cpr, L_offset) และ needle_haptic.c:12-29 (haptic_params)
 # =============================================================================
-PULLEY_PD_MM = 19.01     # D: เส้นผ่านศูนย์กลางพิตช์พูลเลย์ (mm) | linear_mm = theta * D / 2 (Linear: 2400 counts = pi*D = 59.72 mm)
+PULLEY_PD_MM = 19.1     # D: เส้นผ่านศูนย์กลางพิตช์พูลเลย์ (mm) | linear_mm = theta * D / 2 (Linear: 2400 counts = pi*D = 60.00 mm)
 ENC_CPR = 1600           # counts ต่อรอบ (หลัง x4) ของ yaw/pitch (ยังไม่ยืนยันกับเครื่องจริง)
-# Linear ต่างจาก reference: encoder E38-S6-600 (600 PPR x4 = 2400 counts/rev) -> 0.024884 mm/count (วัดจริง ~1731 counts = 43.1 mm)
+# Linear ต่างจาก reference: encoder E38-S6-600 (600 PPR x4 = 2400 counts/rev) -> 0.025013 mm/count (วัดจริง ~1731 counts = 43.3 mm)
 LINEAR_CPR = 2400
 L_OFFSET_M = 0.01        # ระยะ pivot -> จุดเริ่มเข็มบนแกน z (m)
 # เกณฑ์ชั้นเนื้อเยื่อ = haptic_params ของ firmware (mm) host ใช้ตรวจ touch / ปอด / คะแนน เท่านั้น ไม่ใช้คำนวณแรงของบอร์ด
