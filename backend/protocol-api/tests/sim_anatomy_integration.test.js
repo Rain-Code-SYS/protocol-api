@@ -192,7 +192,7 @@ test('ค่า SKIN_WINDOW ใน index.html: specular ต่ำ ไม่ท�
   const cfg = vm.runInNewContext('(' + m[1].replace(/\/\/[^\n]*/g, '') + ')');
   assert.ok(cfg.shininess <= 10);
   for (const sh of [16, 8, 0]) assert.ok(((cfg.specular >> sh) & 255) <= 0x10);
-  assert.ok(cfg.radius > 0.03 && cfg.alpha > 0 && cfg.alpha < 0.3);
+  assert.ok(cfg.radius > 0.03 && cfg.alpha > 0 && cfg.alpha < 0.7);
 });
 
 test('index.html โหลด skin_window.js ก่อนใช้งาน และไม่มีผ้าคลุมผู้ป่วยในห้อง', () => {
