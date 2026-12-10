@@ -54,13 +54,26 @@ test('makeCase: สุ่มได้ครบทั้ง 2 ข้าง 2 ช�
   }
   assert.equal(sides.size, 2); assert.equal(kinds.size, 2);
   const lo = L.makeCase(() => 0), hi = L.makeCase(() => 0.999999);
-  assert.equal(lo.collapsePct, 20); assert.equal(hi.collapsePct, 80); assert.equal(lo.side, 'L'); assert.equal(hi.side, 'R');
-  near(L.recedeFor(100), L.MAX_RECEDE_MM); near(L.recedeFor(50), 12);
+  assert.equal(lo.collapsePct, 10); assert.equal(hi.collapsePct, 60); assert.equal(lo.side, 'L'); assert.equal(hi.side, 'R');
+});
+
+test('recedeFor: Light index ปรับขนาดให้ 50% = 20 มม. ตาม BTS', () => {
+  near(L.RECEDE_K_MM, 20 / (1 - Math.cbrt(0.5)));
+  near(L.recedeFor(50), 20);                                   // จุดยึด BTS
+  near(L.recedeFor(0), 0); near(L.recedeFor(100), L.MAX_RECEDE_MM, 0.05);
+  // ค่าที่ใช้อ้างอิงในรายงาน (ปัด 0.1 มม.)
+  near(L.recedeFor(10), 3.3); near(L.recedeFor(20), 6.9); near(L.recedeFor(30), 10.9); near(L.recedeFor(40), 15.2); near(L.recedeFor(60), 25.5);
+  // ไม่เป็นเส้นตรง: ช่วงหลังแฟบเพิ่มระยะเร็วกว่าช่วงแรก (ปริมาตรแปรตามระยะยกกำลังสาม)
+  assert.ok(L.recedeFor(60) - L.recedeFor(50) > L.recedeFor(20) - L.recedeFor(10));
+  // หนีบช่วง / ค่าไม่ใช่ตัวเลข
+  near(L.recedeFor(-5), 0); near(L.recedeFor(150), L.recedeFor(100)); near(L.recedeFor('x'), 0);
+  // ผิวปอดของเคสแฟบมากสุดยังอยู่ในระยะที่เข็มในซิมไปถึง (ผิวปอดปกติ 30.5 มม., ระยะชักจริง ~44 มม. × gain 1.6)
+  assert.ok(30.5 + L.recedeFor(L.COLLAPSE_MAX) < 44 * L.DEFAULT_GAIN);
 });
 
 test('lungMmForSide: ข้างป่วยลึกขึ้น ข้างดีเท่าฐาน; ไม่มีเคส = ฐาน', () => {
-  const c = {kind: 'effusion', side: 'L', collapsePct: 50, recedeMm: 12};
-  near(L.lungMmForSide(c, 'L', 30.5), 42.5); near(L.lungMmForSide(c, 'R', 30.5), 30.5); near(L.lungMmForSide(null, 'L', 30.5), 30.5);
+  const c = {kind: 'effusion', side: 'L', collapsePct: 50, recedeMm: 20};
+  near(L.lungMmForSide(c, 'L', 30.5), 50.5); near(L.lungMmForSide(c, 'R', 30.5), 30.5); near(L.lungMmForSide(null, 'L', 30.5), 30.5);
   assert.equal(L.sideOfLocalY(0.05), 'L'); assert.equal(L.sideOfLocalY(-0.05), 'R');
 });
 

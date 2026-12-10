@@ -16,8 +16,12 @@
   'use strict';
 
   const DEFAULT_GAIN = 1.6, GAIN_MIN = 1, GAIN_MAX = 3;
-  const COLLAPSE_MIN = 20, COLLAPSE_MAX = 80;      // % ที่ปอดแฟบ (สุ่มในช่วงนี้)
-  const MAX_RECEDE_MM = 24;                         // แฟบ 100% = ผิวปอดถอยห่างผนังอกสูงสุดเท่านี้ (มม.)
+  const COLLAPSE_MIN = 10, COLLAPSE_MAX = 60;      // % ที่ปอดแฟบ (สุ่มในช่วงนี้): เกิน 60% ผิวปอดลึกเกินระยะที่เข็มในซิมไปถึง
+  // % ปอดแฟบ → ระยะผิวปอดถอยจากผนังอก (มม.) ตาม Light index: % = 100 × (1 − (D_lung / D_hemithorax)^3)
+  // → ระยะ = K × (1 − (1 − %/100)^(1/3)) โดยเลือก K ให้ 50% = 20 มม. ตามเกณฑ์ BTS (MacDuff et al., Thorax 2010; 2 ซม. ที่ระดับขั้วปอด ≈ 50%)
+  const BTS_ANCHOR_PCT = 50, BTS_ANCHOR_MM = 20;
+  const RECEDE_K_MM = BTS_ANCHOR_MM / (1 - Math.cbrt(1 - BTS_ANCHOR_PCT / 100));   // ≈ 96.9 มม.
+  const MAX_RECEDE_MM = RECEDE_K_MM;                // แฟบ 100% (ปอดยุบหมด) = ถอยเต็ม K
   const KINDS = ['effusion', 'pneumothorax'];       // น้ำ / ลม ในโพรงเยื่อหุ้มปอด
   const REPLAY_VERSION = 1, REPLAY_HZ = 20, REPLAY_MAX_FRAMES = 12000, REPLAY_MAX_MS = 15 * 60 * 1000;
   const TAU_DEG = 180 / Math.PI;
@@ -64,7 +68,10 @@
 
   /** ปอดซ้ายที่ผิวลำตัว y > 0 (พิกัดตัวผู้ป่วย: +y = ซ้าย, sd=+1) */
   function sideOfLocalY(y) { return num(y, 0) > 0 ? 'L' : 'R'; }
-  function recedeFor(collapsePct) { return round(clamp(num(collapsePct, 0), 0, 100) / 100 * MAX_RECEDE_MM, 1); }
+  function recedeFor(collapsePct) {
+    const p = clamp(num(collapsePct, 0), 0, 100) / 100;
+    return round(RECEDE_K_MM * (1 - Math.cbrt(1 - p)), 1);
+  }
 
   /** สุ่มเคส: ข้างที่ป่วย, ชนิด (น้ำ/ลม), % ที่ปอดแฟบ → ผิวปอดข้างนั้นถอยลึกเพิ่ม recedeMm */
   function makeCase(rand) {
@@ -152,7 +159,7 @@
   }
 
   return {
-    DEFAULT_GAIN, GAIN_MIN, GAIN_MAX, COLLAPSE_MIN, COLLAPSE_MAX, MAX_RECEDE_MM, KINDS,
+    DEFAULT_GAIN, GAIN_MIN, GAIN_MAX, COLLAPSE_MIN, COLLAPSE_MAX, MAX_RECEDE_MM, RECEDE_K_MM, BTS_ANCHOR_PCT, BTS_ANCHOR_MM, KINDS,
     REPLAY_VERSION, REPLAY_HZ, REPLAY_MAX_FRAMES, REPLAY_MAX_MS,
     clampGain, travelDepth, perpDepth, alongForPerp, layers, sideOfLocalY, recedeFor, makeCase, validCase, lungMmForSide,
     createRecorder, sanitizeReplay, frameAt,

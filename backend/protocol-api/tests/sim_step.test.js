@@ -16,14 +16,14 @@ function fn(name) {
   for (let j = i; j < html.length; j++) { const c = html[j]; if (c === '{') depth++; else if (c === '}' && --depth === 0) return html.slice(start, j + 1); }
   throw new Error(name);
 }
-const simNewSrc = (() => { const a = html.indexOf('const simNew = '); return html.slice(a, html.indexOf('}});', a) + 4); })();
+const simNewSrc = (() => { const a = html.indexOf('const simNew = '); return html.slice(a, html.indexOf('});', a) + 3); })();
 
 function make({gain = 1.5, kase = null, side = 'R', diff = 1, base, ray} = {}) {   // base/ray = ระยะรังสีชนเมชปอดปกติ/ปอดตามเคส (null = ไม่ชน, ไม่ใส่ = ไม่มีเมช)
   const finished = [];
   const sb = {
     SimLogic, HapticModel, console, Math, isFinite,
     SIM: {zeroAt: 45, tol: 10}, SIM_RULES: [{tilt: 10, tiltNear: 5, time: null}, {tilt: 10, tiltNear: 5, time: 60}, {tilt: 5, tiltNear: 2, time: 30}],
-    TILT_TAPER_MM: 10, SPEED_RANGE: [4, 20], simDiff: diff, simReplay: null, simTut: () => false, simGain: gain, SIM_SCENE_ROT_Z: Math.PI / 2,
+    TILT_TAPER_MM: 10, simDiff: diff, simReplay: null, simTut: () => false, simGain: gain, SIM_SCENE_ROT_Z: Math.PI / 2,
     simTarget: {S: [0, 0, 0], N: [0, 0, 1], site: true, side}, simPose: null, simGL: null,
     simSfx: () => {}, simFinish: () => finished.push(1), haptic: {model: {resetState() {}}}, simNow: () => sb.now,
     now: 0,
