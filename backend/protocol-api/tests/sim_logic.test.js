@@ -125,3 +125,18 @@ test('frameAt: แทรกค่าเชิงเส้น, ปลายขอ
   const W = L.sanitizeReplay({...goodReplay(), frames: [[0, 170, 0, 0], [100, -170, 0, 0]]});
   near(Math.abs(L.frameAt(W, 50).yaw_deg), 180, 1e-9);                 // ผ่าน 180 ไม่ใช่ย้อนผ่าน 0
 });
+test('ผิวเป็นของแข็ง: barrelClearance ตั้งฉากเผื่อ 90 มม., เอียงน้อยไม่ชน, เกือบขนานผิว/ชี้ออกชน', () => {
+  assert.equal(L.barrelClearance(0, 0), 90);
+  assert.ok(L.barrelClearance(10, 50) > 0);
+  assert.ok(L.barrelClearance(89, 0) < 0);
+  assert.ok(L.barrelClearance(120, 0) < 0);
+});
+
+test('solidPose: ชนผิว -> x <= 0 และ lift > 0; ชนกระดูก -> x หนีบที่ boneA; ไม่ชนอะไร -> ไม่เปลี่ยน', () => {
+  assert.deepEqual(L.solidPose({x: 20, tiltDeg: 5, boneA: null}), {x: 20, blocked: false, lift: 0, bone: false});
+  const b = L.solidPose({x: 20, tiltDeg: 5, boneA: 12});
+  assert.equal(b.bone, true); assert.equal(b.x, 12);
+  assert.equal(L.solidPose({x: 8, tiltDeg: 5, boneA: 12}).bone, false);
+  const s = L.solidPose({x: 20, tiltDeg: 100});
+  assert.equal(s.blocked, true); assert.ok(s.lift > 0); assert.ok(s.x <= 0);
+});

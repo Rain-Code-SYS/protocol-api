@@ -190,3 +190,10 @@ Firmware `PULLEY_DIAMETER_MM` in needle_haptic.h must be changed to 19.1f togeth
 - Max depth from skin = 38 - 5 = 33 mm: pleura (26.5 mm) and lung (x_lung 30.5 mm, margin 2.5 mm) reachable; `_validate_layout` stays `free_before + x_lung < needle_stroke` (35.5 < 38).
 - Applied in tissue_model.py / static/haptic_model.js (DEFAULT_HOME), encoder_service.py DEFAULT_CONFIG, encoder_config.json, tests (fake_board hard stop, e2e fixture, haptic_vectors regenerated).
 - Existing users keep their saved Linear offset (computed for -10 mm): depth reads 5 mm too shallow until they press Set Zero at the hard stop again. Firmware patch (FIRMWARE_ZERO_PATCH.md): `ZERO_ENC;-200`.
+
+## 19. Solid skin and bone in the simulation
+
+- Bone solid: `simBoneRay` (index.html) raycasts from the puncture point along the needle axis against the rib/sternum/scapula/spine meshes (`G.ribs`); the needle tip cannot go past the bone (x clamped) and reaching it = failed attempt (`why = 'bone'`, messages simBone/iBone/coachBone). Checked on the real anatomy meshes: aiming at a rib hits at ~20-28 mm, 37 sampled points inside the 4th-6th intercostal zone (perpendicular) hit no bone.
+- Skin solid: `SimLogic.barrelClearance/solidPose` (static/sim_logic.js) approximate the skin by the plane at the puncture point; if the syringe barrel (r 9 mm, 90-160 mm behind the tip) would sink below it (needle nearly parallel to the skin or pointing outward), insertion is blocked (x <= 0) and the needle is lifted onto the skin. Probe on the real meshes (18 sites in the 4th-6th intercostal zone x tilt 0-60 deg x 6 azimuths x depth 0/25/50 mm, 15 points on the barrel): 0 of 1944 poses put the barrel inside the torso mesh (curvature does not matter); the only intersections were with the arm hanging beside the torso at the mid-axillary (lateral) sites, so arms are treated as raised (not collided).
+- Bone check covers the whole needle thickness: 5 parallel rays (centre + 4 at the 1.6 mm shaft radius), nearest hit wins.
+- Tests: tests/sim_logic.test.js, tests/sim_step.test.js.

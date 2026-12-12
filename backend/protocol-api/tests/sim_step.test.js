@@ -18,7 +18,7 @@ function fn(name) {
 }
 const simNewSrc = (() => { const a = html.indexOf('const simNew = '); return html.slice(a, html.indexOf('});', a) + 3); })();
 
-function make({gain = 1.5, kase = null, side = 'R', diff = 1, base, ray} = {}) {   // base/ray = ระยะรังสีชนเมชปอดปกติ/ปอดตามเคส (null = ไม่ชน, ไม่ใส่ = ไม่มีเมช)
+function make({gain = 1.5, kase = null, side = 'R', diff = 1, base, ray, bone} = {}) {   // base/ray = ระยะรังสีชนเมชปอดปกติ/ปอดตามเคส (null = ไม่ชน, ไม่ใส่ = ไม่มีเมช)
   const finished = [];
   const sb = {
     SimLogic, HapticModel, console, Math, isFinite,
@@ -33,8 +33,14 @@ function make({gain = 1.5, kase = null, side = 'R', diff = 1, base, ray} = {}) {
       Raycaster: class { intersectObjects(M) { const d = M[0].dist; return d === null ? [] : [{distance: d / 1000}]; } }};
     sb.simGL = {lungMeshes: [{dist: ray === undefined ? base : ray}], baseLungMeshes: [{dist: base}], lungsDyn: {updateMatrixWorld() {}}};
   }
+  if (bone !== undefined) {   // กระดูกจำลอง: ระยะรังสีชนกระดูก (มม.) | null = ไม่ชน
+    sb.THREE = sb.THREE || {Vector3: class { constructor(x, y, z) { this.x = x; this.y = y; this.z = z; } normalize() { return this; } }, Raycaster: class {}};
+    sb.THREE.Raycaster.prototype.intersectObject = function (o) { return o.dist === null ? [] : [{distance: o.dist / 1000}]; };
+    sb.simGL = sb.simGL || {};
+    sb.simGL.ribs = {dist: bone, updateMatrixWorld() {}};
+  }
   vm.createContext(sb);
-  vm.runInContext(['simNeedleDir', 'simRay', 'simDerive', 'simTiltLimit', 'simStep'].map(fn).join('\n') + '\n' + simNewSrc + '\nvar simRun = simNew();', sb);
+  vm.runInContext('var simBoneKey = "", simBoneVal = Infinity, SIM_SHAFT_R_MM = 1.6;\n' + ['simNeedleDir', 'simRay', 'simBoneRay', 'simDerive', 'simTiltLimit', 'simStep'].map(fn).join('\n') + '\n' + simNewSrc + '\nvar simRun = simNew();', sb);
   sb.simRun.armed = true; sb.simRun.case = kase;
   const pose = (depth, tilt = 0) => ({yaw_deg: 0, pitch_deg: 180 - tilt, depth_mm: depth, pleura_mm: 26.5, lung_mm: 30.5});
   const feed = (depth, tilt = 0) => { sb.now += 33; sb.simPose = pose(depth, tilt); vm.runInContext('simStep()', sb); return sb.simRun; };
@@ -115,4 +121,33 @@ test('ถอยเข็มก่อนถึงเยื่อหุ้มป�
   assert.equal(r.phase, 'failed'); assert.equal(r.why, 'short'); assert.equal(r.done, true);
   assert.equal(m.finished.length, 1);
   m.feed(5); assert.equal(m.finished.length, 1);     // จบแล้วไม่ประมวลผลต่อ
+});
+test('กระดูกเป็นของแข็ง: เข็มชนกระดูกที่ 12 มม. = พลาด (why=bone) และปลายเข็มลึกเกินกระดูกไม่ได้', () => {
+  const m = make({gain: 1, bone: 12});
+  let r = sweep(m, -10, 11.9);
+  assert.equal(r.phase, 'inserted');
+  r = sweep(m, 12, 12.2);
+  assert.equal(r.phase, 'failed'); assert.equal(r.why, 'bone');
+  assert.ok(r.maxX <= 12.0001);   // ถึงกระดูกแล้วไม่ลึกกว่านี้
+});
+
+test('ไม่มีกระดูกขวางแนวเข็ม: ผลเหมือนเดิม (ถึงเยื่อหุ้มปอดสำเร็จ)', () => {
+  const m = make({gain: 1, bone: null});
+  assert.equal(sweep(m, -10, 26.6).phase, 'success');
+});
+
+test('กระดูกอยู่ลึกกว่าเยื่อหุ้มปอด (หลังทะลุเยื่อ) ถ้าปลายถึงกระดูกก็พลาดเช่นกัน', () => {
+  const m = make({gain: 1, bone: 40, base: null});
+  assert.equal(sweep(m, -10, 30).phase, 'success');
+  const r = sweep(m, 30.1, 40.1);
+  assert.equal(r.phase, 'failed'); assert.equal(r.why, 'bone');
+});
+
+test('ผิวเป็นของแข็ง: เข็มชี้ออกนอกตัว (เอียง > 90°) แทงเข้าไม่ได้ และกระบอกถูกยกขึ้นจากผิว', () => {
+  const m = make({gain: 1});
+  const r = sweep(m, -10, 20, 100);
+  assert.equal(r.phase, 'idle');
+  m.sb.simPose = {yaw_deg: 0, pitch_deg: 80, depth_mm: 20, pleura_mm: 26.5, lung_mm: 30.5};
+  const d = vm.runInContext('simDerive(simPose)', m.sb);
+  assert.equal(d.blocked, true); assert.ok(d.lift > 0); assert.ok(d.x <= 0);
 });

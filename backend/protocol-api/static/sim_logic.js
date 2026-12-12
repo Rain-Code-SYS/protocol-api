@@ -66,6 +66,32 @@
     return {pleuraA, lungA, mesh: true};
   }
 
+  const NEEDLE_MM = 90, BARREL_MM = 70, BARREL_R_MM = 9;   // เข็มยาว 90 มม. + กระบอกฉีดยา (ยาว 70 รัศมี 9) ตามโมเดลเข็มในฉาก
+  /**
+   * ผิวหนังเป็นของแข็ง: กระบอกฉีดยาต้องไม่จมลงใต้ผิว. ประมาณผิวเป็นระนาบที่จุดเจาะ แล้วหาระยะสูงสุดที่ขอบล่างของกระบอก (ปลายหน้า/ท้าย)
+   * ลอยพ้นระนาบ (มม.; ติดลบ = ทะลุผิว). x = ระยะปลายเข็มตามแกน (>0 = เข้าตัว), tiltDeg = เอียงจากแนวตั้งฉากผิว (>90 = เข็มชี้ออกนอกตัว)
+   */
+  function barrelClearance(tiltDeg, x, o) {
+    o = o || {};
+    const L = num(o.needleMm, NEEDLE_MM), B = num(o.barrelMm, BARREL_MM), R = num(o.radiusMm, BARREL_R_MM);
+    const a = clamp(num(tiltDeg, 0), 0, 180) / TAU_DEG, c = Math.cos(a), s = Math.sin(a), xx = num(x, 0);
+    return Math.min((L - xx) * c, (L + B - xx) * c) - R * s;
+  }
+  /**
+   * ท่าเข็มเมื่อผิว/กระดูกเป็นของแข็ง: คืน {x, blocked, lift, bone}
+   *  - กระบอกชนผิว (barrelClearance < 0): เข็มแทงเข้าไม่ได้ (x ถูกหนีบ <= 0) และภาพยกเข็มขึ้นตามแนวตั้งฉากผิว lift มม. ให้วางบนผิวแทนการจมเข้าไป
+   *  - boneA = ระยะตามแกนเข็มถึงกระดูกที่ใกล้สุด (Infinity/null = ไม่ชน): ปลายเข็มทะลุกระดูกไม่ได้ (x ถูกหนีบที่ boneA) และ bone = true เมื่อปลายชนกระดูก
+   */
+  function solidPose(o) {
+    let x = num(o.x, 0);
+    const clr = barrelClearance(o.tiltDeg, x, o), blocked = clr < 0;
+    let lift = 0, bone = false;
+    if (blocked) { lift = -clr; x = Math.min(x, 0); }
+    const b = o.boneA;
+    if (typeof b === 'number' && isFinite(b) && x >= b && x > 0) { bone = true; x = b; }
+    return {x, blocked, lift, bone};
+  }
+
   /** ปอดซ้ายที่ผิวลำตัว y > 0 (พิกัดตัวผู้ป่วย: +y = ซ้าย, sd=+1) */
   function sideOfLocalY(y) { return num(y, 0) > 0 ? 'L' : 'R'; }
   function recedeFor(collapsePct) {
@@ -161,7 +187,7 @@
   return {
     DEFAULT_GAIN, GAIN_MIN, GAIN_MAX, COLLAPSE_MIN, COLLAPSE_MAX, MAX_RECEDE_MM, RECEDE_K_MM, BTS_ANCHOR_PCT, BTS_ANCHOR_MM, KINDS,
     REPLAY_VERSION, REPLAY_HZ, REPLAY_MAX_FRAMES, REPLAY_MAX_MS,
-    clampGain, travelDepth, perpDepth, alongForPerp, layers, sideOfLocalY, recedeFor, makeCase, validCase, lungMmForSide,
+    clampGain, travelDepth, perpDepth, alongForPerp, barrelClearance, solidPose, layers, sideOfLocalY, recedeFor, makeCase, validCase, lungMmForSide,
     createRecorder, sanitizeReplay, frameAt,
   };
 });

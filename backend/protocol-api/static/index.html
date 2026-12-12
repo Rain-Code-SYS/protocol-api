@@ -688,6 +688,7 @@ Object.assign(I18N.en, {
   simTimeLbl: `Time`, simTimeEmer: `Time (Emergency)`,
   zoneNote: `Target: stop in the pleural space, {0}–{1} mm deep`,
   simShort: `Not finished – needle withdrawn before reaching the pleural space`,
+  simBone: `Failed – the needle hit bone`,
   simTiltWarn: `Needle tilted too much – straighten it`,
   simAgain: `Try again`, fbTitle: `Feedback`, fbRetry: `Press Try again to start a new attempt.`,
   iGood: `Well done – no mistakes found.`,
@@ -696,6 +697,7 @@ Object.assign(I18N.en, {
   iTilt: `Needle tilted {0}° at {2} mm depth (limit {1}° there). Keep the needle straight once it is inserted.`,
   iLung: `The needle went {0} mm past the pleura and hit the lung. Stop advancing as soon as you pass the pleura.`,
   iLungNear: `The tip came within {0} mm of the lung. Stop earlier after passing the pleura.`,
+  iBone: `The needle hit bone at {0} mm depth. Re-aim above the rib so the needle passes between the ribs, along the upper edge of the rib below.`,
   iShort: `You withdrew at {0} mm, before the pleura ({1} mm). Advance until you reach the pleural space.`,
   iSpeed: `Insertion speed was uneven. Advance at a smooth, steady pace.`,
   iFast: `Average speed was {0} mm/s – too fast. Slow down, especially near the pleura.`,
@@ -716,6 +718,7 @@ Object.assign(I18N.en, {
   coachTiltBad: `Tilt exceeds {0}° – straighten the needle.`,
   coachInPleura: `In the pleural space – stop advancing, then withdraw the needle to finish.`,
   coachLung: `Stop! The needle reached the lung. Withdraw now.`,
+  coachBone: `The needle hit bone. Withdraw and re-aim between the ribs.`,
   coachWithdraw: `Withdraw the needle to finish.`,
   tourBtn: `Program tour`, tourNext: `Next`, tourBack: `Back`, tourSkip: `Skip`, tourDone: `Done`, tourOf: `{0} / {1}`,
   tourWelcomeT: `Welcome!`, tourWelcome: `This quick tour shows how to use the program. You can replay it any time with the ? button at the top.`,
@@ -736,6 +739,7 @@ Object.assign(I18N.th, {
   emerHint: `เลือก Emergency / Trauma ได้เฉพาะความยาก Hard เท่านั้น`,
   simTimeLbl: `เวลา`, simTimeEmer: `เวลา (ฉุกเฉิน)`,
   zoneNote: `เป้าหมาย: หยุดในช่องเยื่อหุ้มปอด ลึก {0}–{1} มม.`,
+  simBone: `พลาด – เข็มโดนกระดูก`,
   simShort: `ยังไม่เสร็จ – ดึงเข็มออกก่อนถึงช่องเยื่อหุ้มปอด`,
   simTiltWarn: `เข็มเอียงเกินไป – จัดให้ตรง`,
   simAgain: `ทำอีกครั้ง`, fbTitle: `ผลตอบรับ`, fbRetry: `กด “ทำอีกครั้ง” เพื่อเริ่มรอบใหม่`,
@@ -745,6 +749,7 @@ Object.assign(I18N.th, {
   iTilt: `เข็มเอียง {0}° ที่ความลึก {2} มม. (ลิมิตตรงนั้น {1}°) เมื่อแทงเข้าไปแล้วควรถือเข็มให้ตรง`,
   iLung: `เข็มเลยเยื่อหุ้มปอดไป {0} มม. จนโดนปอด ควรหยุดแทงทันทีเมื่อผ่านเยื่อหุ้มปอด`,
   iLungNear: `ปลายเข็มเข้าใกล้ปอดเหลือ {0} มม. ควรหยุดเร็วกว่านี้หลังผ่านเยื่อหุ้มปอด`,
+  iBone: `เข็มโดนกระดูกที่ความลึก {0} มม. ควรเล็งใหม่ให้เข็มผ่านช่องระหว่างซี่โครง ชิดขอบบนของซี่โครงซี่ล่าง`,
   iShort: `ดึงเข็มออกที่ความลึก {0} มม. ก่อนถึงเยื่อหุ้มปอด ({1} มม.) ควรแทงต่อจนถึงช่องเยื่อหุ้มปอด`,
   iSpeed: `ความเร็วในการแทงไม่สม่ำเสมอ ควรแทงด้วยจังหวะนิ่งและสม่ำเสมอ`,
   iFast: `ความเร็วเฉลี่ย {0} มม./วินาที เร็วเกินไป ควรชะลอ โดยเฉพาะใกล้เยื่อหุ้มปอด`,
@@ -764,6 +769,7 @@ Object.assign(I18N.th, {
   coachNear: `อีก {0} มม. จะถึงเยื่อหุ้มปอด – ชะลอและไม่ให้เอียงเกิน {1}°`,
   coachTiltBad: `เอียงเกิน {0}° – จัดเข็มให้ตรง`,
   coachInPleura: `ถึงช่องเยื่อหุ้มปอดแล้ว – หยุดแทง แล้วดึงเข็มออกเพื่อจบรอบ`,
+  coachBone: `เข็มโดนกระดูก ดึงเข็มออกแล้วเล็งใหม่ให้ผ่านช่องระหว่างซี่โครง`,
   coachLung: `หยุด! เข็มถึงปอดแล้ว ดึงเข็มออกทันที`,
   coachWithdraw: `ดึงเข็มออกเพื่อจบรอบ`,
   tourBtn: `ทัวร์การใช้โปรแกรม`, tourNext: `ถัดไป`, tourBack: `ย้อนกลับ`, tourSkip: `ข้าม`, tourDone: `เสร็จสิ้น`, tourOf: `{0} / {1}`,
@@ -1625,16 +1631,37 @@ function simRay(u, which){   // ยิงรังสีจากจุดเจ
   const h = new THREE.Raycaster(new THREE.Vector3(...T.S), new THREE.Vector3(...u).normalize(), 0, 0.3).intersectObjects(M, false)[0];
   return h ? h.distance * 1000 : null;
 }
+let simBoneKey = '', simBoneVal = Infinity;
+const SIM_SHAFT_R_MM = 1.6;   // รัศมีเข็ม: ตรวจกระดูกทั้งเส้นเข็ม (ไม่ใช่แค่แกนกลาง) ด้วยรังสีขนานแกน 4 เส้นรอบเส้นกลาง
+function simBoneRay(u){   // กระดูก (ซี่โครง กระดูกอก สะบัก กระดูกสันหลัง) เป็นของแข็ง: ยิงรังสีจากจุดเจาะตามแกนเข็ม → ระยะถึงกระดูกที่ใกล้สุด (มม.) | Infinity = ไม่ชน
+  const G = simGL, T = simTarget;
+  if (!G || !G.ribs || !T || typeof THREE === 'undefined') return Infinity;
+  const key = T.S.join(',') + '|' + u.map(v => v.toFixed(4)).join(',');
+  if (key === simBoneKey) return simBoneVal;
+  G.ribs.updateMatrixWorld(true);
+  const n = Math.hypot(...u), d = u.map(v => v / n), a = Math.abs(d[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+  const cr = (p, q) => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
+  let e1 = cr(d, a); const m1 = Math.hypot(...e1); e1 = e1.map(v => v / m1); const e2 = cr(d, e1), r = SIM_SHAFT_R_MM / 1000;
+  let best = Infinity;
+  for (const [c, s] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {   // เส้นกลาง + 4 เส้นที่ผิวเข็ม
+    const o = T.S.map((v, i) => v + r * (c * e1[i] + s * e2[i]));
+    const h = new THREE.Raycaster(new THREE.Vector3(...o), new THREE.Vector3(...d), 0, 0.3).intersectObject(G.ribs, true)[0];
+    if (h) best = Math.min(best, h.distance * 1000);
+  }
+  simBoneKey = key; simBoneVal = best;
+  return best;
+}
 function simDerive(p){
   const u = simNeedleDir(p.yaw_deg, p.pitch_deg);   // ทิศแกนเข็ม (ปลายเข็มชี้ไปทางนี้)
   const N = simTarget ? simTarget.N : [0, 0, 1];
   const tilt = Math.acos(Math.max(-1, Math.min(1, -(u[0] * N[0] + u[1] * N[1] + u[2] * N[2])))) * 180 / Math.PI;   // ตั้งฉากผิว = u ตรงข้าม N
-  const x = SimLogic.travelDepth(p.depth_mm, simReplay ? simReplay.data.gain : simGain);   // ระยะตามแกนเข็มในโปรแกรม (คูณ gain เฉพาะส่วนที่เข้าตัว)
+  const x0 = SimLogic.travelDepth(p.depth_mm, simReplay ? simReplay.data.gain : simGain);   // ระยะตามแกนเข็มในโปรแกรม (คูณ gain เฉพาะส่วนที่เข้าตัว)
+  const solid = SimLogic.solidPose({x: x0, tiltDeg: tilt, boneA: x0 > 0 ? simBoneRay(u) : Infinity}), x = solid.x;   // ผิว/กระดูกเป็นของแข็ง: กระบอกไม่ทะลุผิว ปลายเข็มไม่ทะลุกระดูก
   const side = simTarget ? simTarget.side : null, c = simRun.case, rec = c && side && c.side === side ? c.recedeMm : 0;
   // เยื่อหุ้มปอด/ผิวปอด: ยิงรังสีกับเมชปอดในฉากถ้ามี (ตรวจการชนจริง) ไม่งั้นใช้ระนาบ; xp = ความลึกตั้งฉากผิว = x·cos(tilt)
   const L = SimLogic.layers({rayBase: simRay(u, 'baseLungMeshes'), rayCase: simRay(u, 'lungMeshes'), tiltDeg: tilt, pleuraMm: p.pleura_mm, lungMm: p.lung_mm, recedeMm: rec});
   const cs = Math.max(0, Math.cos(tilt * Math.PI / 180)), perp = a => isFinite(a) ? a * cs : Infinity;
-  return {u, N, tilt, x, xp: SimLogic.perpDepth(x, tilt), side, pleuraA: L.pleuraA, lungA: L.lungA, pleura: perp(L.pleuraA), lung: perp(L.lungA),
+  return {u, N, tilt, x, blocked: solid.blocked, lift: solid.lift, bone: solid.bone, xp: SimLogic.perpDepth(x, tilt), side, pleuraA: L.pleuraA, lungA: L.lungA, pleura: perp(L.pleuraA), lung: perp(L.lungA),
     score: Math.round(Math.max(0, 100 * (1 - tilt / SIM.zeroAt)))};
 }
 function simTone(f, ms, type, delay){
@@ -1660,6 +1687,7 @@ function simAssess(r){   // คะแนนรวม + รายการข้�
   if (r.why === 'side' && r.case) add('iSide', 'bad', t(r.case.side === 'L' ? 'sideL' : 'sideR'));
   if (r.tilt0 !== null && r.tilt0 > SIM.tol) add('iAngle', 'warn', r.tilt0.toFixed(1), SIM.tol);
   if (r.tiltBad) add('iTilt', 'bad', r.tiltBad.tilt.toFixed(1), r.tiltBad.lim.toFixed(1), r.tiltBad.x.toFixed(0));
+  if (r.why === 'bone') add('iBone', 'bad', r.maxX.toFixed(1));
   if (r.why === 'lung') add('iLung', 'bad', Math.max(0, r.maxX - (r.pleuraAt === undefined ? P.pleura_mm : r.pleuraAt)).toFixed(1));
   else if (ok && r.minGapPct !== null && r.minGapPct < 0.5) add('iLungNear', 'warn', Math.max(0, r.minGap).toFixed(1));
   if (r.why === 'short') add('iShort', 'bad', r.maxX.toFixed(1), (r.pleuraAt === undefined ? P.pleura_mm : r.pleuraAt).toFixed(1));
@@ -1731,7 +1759,8 @@ function simStep(){
       r.minGapPct = r.minGapPct === null ? pct : Math.min(r.minGapPct, pct);
       if (isFinite(gap)) r.minGap = r.minGap === null ? gap : Math.min(r.minGap, gap);
     }
-    if (d.x >= lungA) { r.phase = 'failed'; r.why = 'lung'; r.tEnd = now; }   // ปลายเข็มชนปอด = จบทันที
+    if (d.bone) { r.phase = 'failed'; r.why = 'bone'; r.tEnd = now; }   // ปลายเข็มชนกระดูก = หัตถการพลาด จบทันที
+    else if (d.x >= lungA) { r.phase = 'failed'; r.why = 'lung'; r.tEnd = now; }   // ปลายเข็มชนปอด = จบทันที
     else if (d.x >= pleuraA) r.phase = 'success';
   }
   if (r.phase !== before) { simSfx(r.phase); if (r.phase === 'failed') simFinish(); }
@@ -1885,7 +1914,7 @@ function simUi(d){
   $('simTilt').textContent = d.tilt.toFixed(1) + '°' + (d.x > 0 ? ' / ' + tl.toFixed(1) + '°' : ''); $('simTilt').style.color = over ? '#c62828' : '';
   let txt, cls;
   if (!r.armed) { txt = t('tutReadFirst'); cls = 'warn'; }
-  else if (r.phase === 'failed') { txt = r.why === 'site' ? t('simWrongSite') : r.why === 'side' && r.case ? tfmt('simWrongSide', t(r.case.side === 'L' ? 'sideL' : 'sideR')) : r.why === 'short' ? t('simShort') : t('simFail'); cls = 'bad'; }
+  else if (r.phase === 'failed') { txt = r.why === 'site' ? t('simWrongSite') : r.why === 'side' && r.case ? tfmt('simWrongSide', t(r.case.side === 'L' ? 'sideL' : 'sideR')) : r.why === 'short' ? t('simShort') : r.why === 'bone' ? t('simBone') : t('simFail'); cls = 'bad'; }
   else if (r.phase === 'success') { txt = t('simOk'); cls = 'ok'; }
   else if (r.phase === 'inserted') { if (over && !blind) { txt = t('simTiltWarn'); cls = 'bad'; } else { txt = t('simIn'); cls = 'warn'; } }
   else if (aligned) { txt = t('simAligned'); cls = 'ok'; }
@@ -1991,7 +2020,7 @@ function simCoachHint(d){
   const r = simRun, p = simPose;
   if (!p || !d) return t('coachConnect');
   if (r.phase === 'success') return t('coachInPleura');
-  if (r.phase === 'failed') return r.why === 'site' ? t('simWrongSite') : r.why === 'side' && r.case ? tfmt('simWrongSide', t(r.case.side === 'L' ? 'sideL' : 'sideR')) : r.why === 'lung' ? t('coachLung') : t('coachWithdraw');
+  if (r.phase === 'failed') return r.why === 'site' ? t('simWrongSite') : r.why === 'side' && r.case ? tfmt('simWrongSide', t(r.case.side === 'L' ? 'sideL' : 'sideR')) : r.why === 'lung' ? t('coachLung') : r.why === 'bone' ? t('coachBone') : t('coachWithdraw');
   if (r.phase === 'idle') return d.tilt <= SIM.tol ? t('coachInsert') : tfmt('coachAlign', SIM.tol);
   const lim = simTiltLimit(d.xp, d.pleura);
   if (d.tilt > lim) return tfmt('coachTiltBad', lim.toFixed(0));
@@ -2035,6 +2064,7 @@ function simRender(){
   let tip = T.S;
   if (d) {
     tip = T.S.map((c, i) => c + d.u[i] * d.x / 1000);   // เข็มผ่านจุดเจาะ ปลายเข็มลึก x ตามแกนเข็ม
+    if (d.lift > 0) tip = tip.map((c, i) => c + d.N[i] * d.lift / 1000);   // กระบอกชนผิว: ยกเข็มวางบนผิวแทนจมเข้าตัว
     G.needle.position.copy(V(tip)); G.needle.quaternion.setFromUnitVectors(V([0, 1, 0]), V(d.u));
     G.nm.color.setHex(reveal && simRun.phase === 'failed' ? 0xff5252 : reveal && simRun.phase === 'success' ? 0x34d27b : 0xffffff);
   }
