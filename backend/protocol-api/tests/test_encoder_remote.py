@@ -137,7 +137,7 @@ class RemoteEncoderTests(unittest.TestCase):
         a = self.hub.get(self.alice)
         a.ingest(1, 0, 0, 0)
         with mock.patch.dict(os.environ, {"FIRMWARE_ZERO_ENC": "1"}):
-            self.assertEqual(a.zero("Linear_INS")["command"], "ZERO_ENC;-400")
+            self.assertEqual(a.zero("Linear_INS")["command"], "ZERO_ENC;-200")
         with mock.patch.dict(os.environ, {"FIRMWARE_ZERO_ENC": "0"}):
             self.assertEqual(a.zero("Linear_INS")["command"], "RESET_MEM")
 

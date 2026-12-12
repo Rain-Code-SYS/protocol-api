@@ -20,7 +20,7 @@ test('constants match the contract', () => {
   assert.equal(HapticModel.HAPTIC_X_TRANS, 12.0);
   assert.equal(HapticModel.HAPTIC_X_PLEURA, 25.0);
   assert.equal(HapticModel.HAPTIC_DELTA, 1.5);
-  assert.deepEqual(HapticModel.DEFAULT_HOME, {Joint_YAW: 0.0, Joint_PITCH: 90.0, Linear_INS: -10.0});
+  assert.deepEqual(HapticModel.DEFAULT_HOME, {Joint_YAW: 0.0, Joint_PITCH: 90.0, Linear_INS: -5.0});
   assert.equal(vectors.constants.PULLEY_PD_MM, HapticModel.PULLEY_PD_MM);
   assert.equal(vectors.constants.ENC_CPR, HapticModel.ENC_CPR);
   assert.equal(vectors.constants.LINEAR_CPR, HapticModel.LINEAR_CPR);
@@ -73,15 +73,15 @@ test('tissue zones come from the HAPTIC_* constants', () => {
   for (const code of [0, 1, 2]) { m.applyAge(code); assert.ok(close(m.x_p, 0.004)); }
 });
 
-test('lung zone is reachable within the real measured stroke (max depth ~33 mm, margin >= 2 mm)', () => {
+test('real stroke is 38 mm, hard stop 5 mm before skin: max depth 33 mm, lung (30.5 mm) reachable with margin >= 2 mm', () => {
   const m = new HapticModel();
-  assert.ok(close(m.needle_stroke, 0.044));
-  const strokeMm = 1727 * Math.PI * HapticModel.PULLEY_PD_MM / HapticModel.LINEAR_CPR;   // ~43.0 mm measured
-  const maxReach = (strokeMm - m.free_before * 1000) / 1000;                              // ~33.2 mm
-  assert.ok(Math.abs(maxReach - 0.0332) < 0.0001);
-  assert.ok(m.x_lung < maxReach);
+  assert.ok(close(m.needle_stroke, 0.038));
+  assert.ok(close(m.free_before, 0.005));
+  const maxReach = m.needle_stroke - m.free_before;                 // 33 mm from skin
+  assert.ok(close(maxReach, 0.033));
   assert.ok(m.x_lung <= maxReach - 0.002);
-  assert.ok(m.needle_stroke - m.free_before > m.x_lung);
+  m.free_after = 0.0075;                                            // 5 + 25 + 1.5 + 7.5 = 39 >= 38
+  assert.throws(() => m._validateLayout(m.x_p));
 });
 
 test('default Linear home gives depth -10 mm, offset zero at hard stop gives x = 0 at skin', () => {

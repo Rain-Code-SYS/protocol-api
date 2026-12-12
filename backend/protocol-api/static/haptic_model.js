@@ -27,7 +27,7 @@
   const LINEAR_CPR = 2400;        // Linear: E38-S6-600 (600 PPR x4) ต่างจาก reference
   const L_OFFSET_M = 0.01;        // pivot -> จุดเริ่มเข็มบนแกน z (m)
   const HAPTIC_X_P = 4.0, HAPTIC_X_TRANS = 12.0, HAPTIC_X_PLEURA = 25.0, HAPTIC_DELTA = 1.5;   // mm = haptic_params ของ firmware
-  const DEFAULT_HOME = {Joint_YAW: 0.0, Joint_PITCH: 90.0, Linear_INS: -10.0};   // deg, deg, mm (Linear = hard stop -10 mm)
+  const DEFAULT_HOME = {Joint_YAW: 0.0, Joint_PITCH: 90.0, Linear_INS: -5.0};   // deg, deg, mm (Linear = hard stop -5 mm)
   const JOINT_UNITS = {Joint_YAW: 'deg', Joint_PITCH: 'deg', Linear_INS: 'mm'};
   // Trig Protocol 3 (แรงดัน V) ปิดเป็นค่าเริ่มต้น: firmware คำนวณแรงเอง | V = clamp(|F|, 0, F_FULL_SCALE_N) / F_FULL_SCALE_N * V_MAX
   const V_MAX = 3.3, F_FULL_SCALE_N = 12.0;
@@ -121,7 +121,7 @@
       this.gamma_h = 0.35;
       this.gamma_hm = 0.45;
       // --- ระยะฟรีและปอด ---
-      this.needle_stroke = 0.044;   // ระยะกดสูงสุด 44 mm (วัดจากเครื่องจริง)
+      this.needle_stroke = 0.038;   // ระยะเคลื่อนที่สูงสุด 38 mm (เครื่องปัจจุบัน; เดิม 44 mm)
       this.free_before = -DEFAULT_HOME.Linear_INS / 1000.0;   // ใช้เป็นแค่ค่าตั้งต้น home_val ของ Linear ไม่อยู่ในสูตรความลึก
       this.free_after = 0.004;   // ฟรีหลังทะลุ 4 mm => x_lung 30.5 mm
       this.cavity_friction = true;

@@ -83,7 +83,7 @@ class HapticConstantsTests(unittest.TestCase):
         self.assertEqual((PULLEY_PD_MM, ENC_CPR, L_OFFSET_M), (19.1, 1600, 0.01))
         self.assertEqual(LINEAR_CPR, 2400)
         self.assertEqual((HAPTIC_X_P, HAPTIC_X_TRANS, HAPTIC_X_PLEURA, HAPTIC_DELTA), (4.0, 12.0, 25.0, 1.5))
-        self.assertEqual(DEFAULT_HOME, {"Joint_YAW": 0.0, "Joint_PITCH": 90.0, "Linear_INS": -10.0})
+        self.assertEqual(DEFAULT_HOME, {"Joint_YAW": 0.0, "Joint_PITCH": 90.0, "Linear_INS": -5.0})
 
     def test_model_zones_use_constants(self):
         m = make_model()
@@ -94,7 +94,7 @@ class HapticConstantsTests(unittest.TestCase):
         self.assertAlmostEqual(m.delta2, 0.0015)
         self.assertAlmostEqual(m.x_lung, 0.0305)
         self.assertEqual(m.pulley_pd_mm, PULLEY_PD_MM)
-        self.assertAlmostEqual(m.free_before, 0.010)   # = -home_val ของ Linear
+        self.assertAlmostEqual(m.free_before, 0.005)   # = -home_val ของ Linear
 
 
 class Protocol1LinkTests(unittest.TestCase):
@@ -241,7 +241,7 @@ class DepthFormulaTests(unittest.TestCase):
         m = make_model()
         self.assertEqual({k: (a.channel, a.cpr, a.offset, a.home_val, a.invert) for k, a in m.axes.items()},
                          {"yaw": ("enc3", 1600.0, 0, 0.0, False), "pitch": ("enc2", 1600.0, 0, 90.0, True),
-                          "linear": ("enc1", 2400.0, 0, -10.0, False)})
+                          "linear": ("enc1", 2400.0, 0, -5.0, False)})
 
     def test_default_cpr_locked(self):
         # Linear differs from the reference (1600): encoder E38-S6-600 = 600 PPR x4 = 2400 counts/rev; yaw/pitch unverified

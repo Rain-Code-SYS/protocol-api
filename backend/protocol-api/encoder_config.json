@@ -17,7 +17,7 @@
         "encoder_id": "Enc_1",
         "cpr": 2400,
         "offset": 0,
-        "home_val": -10.0,
+        "home_val": -5.0,
         "invert": false
     },
     "needs_rezero": true

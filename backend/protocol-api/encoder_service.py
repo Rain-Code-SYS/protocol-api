@@ -37,7 +37,7 @@ PING_PERIOD_S = 0.02            # ~50 Hz
 DEFAULT_CONFIG: Dict[str, Dict[str, Any]] = {
     "Joint_YAW": {"encoder_id": "Enc_3", "cpr": ENC_CPR, "offset": 0, "home_val": 0.0, "invert": False},
     "Joint_PITCH": {"encoder_id": "Enc_2", "cpr": ENC_CPR, "offset": 0, "home_val": 63.5, "invert": True},
-    "Linear_INS": {"encoder_id": "Enc_1", "cpr": LINEAR_CPR, "offset": 0, "home_val": -10.0, "invert": False},
+    "Linear_INS": {"encoder_id": "Enc_1", "cpr": LINEAR_CPR, "offset": 0, "home_val": -5.0, "invert": False},
 }
 
 

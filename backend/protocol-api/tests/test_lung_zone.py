@@ -35,22 +35,19 @@ def enc_for_depth(model, x):
 class LayoutTests(unittest.TestCase):
     def test_default_distances(self):
         m = make_model()
-        self.assertAlmostEqual(m.free_before, 10 * MM)           # = -DEFAULT_HOME["Linear_INS"] เท่านั้น (ไม่อยู่ในสูตรความลึก)
+        self.assertAlmostEqual(m.free_before, 5 * MM)            # = -DEFAULT_HOME["Linear_INS"] เท่านั้น (ไม่อยู่ในสูตรความลึก)
         self.assertAlmostEqual(m.free_after, 4 * MM)
         self.assertAlmostEqual(m.x_pleura + m.delta2, 26.5 * MM)  # ผิว → ทะลุเยื่อหุ้มปอด = 25 + 1.5 mm (haptic_params)
         self.assertAlmostEqual(m.x_lung, 30.5 * MM)             # เริ่มโดนปอด
-        self.assertLess(m.free_before + m.x_lung, m.needle_stroke)  # 40.5 mm < 44 mm
+        self.assertLess(m.free_before + m.x_lung, m.needle_stroke)  # 35.5 mm < 38 mm
 
     def test_lung_reachable_within_real_stroke(self):
+        """เครื่องปัจจุบันเคลื่อนได้ 38 mm, hard stop ห่างผิว 5 mm → ลึกสุด 33 mm ถึงปอด 30.5 mm เผื่อ 2.5 mm"""
         m = make_model()
-        self.assertAlmostEqual(m.needle_stroke, 44 * MM)
-        # measured on the real device: ~1727 counts x (pi*D/LINEAR_CPR) mm/count = ~43.0 mm stroke; minus 10 mm free travel
-        stroke_mm = 1727 * math.pi * PULLEY_PD_MM / LINEAR_CPR
-        max_reach = (stroke_mm - m.free_before / MM) * MM
-        self.assertAlmostEqual(max_reach, 33.2 * MM, delta=0.1 * MM)
-        self.assertLess(m.x_lung, max_reach)
-        self.assertLessEqual(m.x_lung, max_reach - 2 * MM)   # margin >= 2 mm (30.5 vs ~33.2)
-        self.assertGreater(m.needle_stroke - m.free_before, m.x_lung)
+        self.assertAlmostEqual(m.needle_stroke, 38 * MM)
+        max_reach = m.needle_stroke - m.free_before
+        self.assertAlmostEqual(max_reach, 33 * MM)
+        self.assertLessEqual(m.x_lung, max_reach - 2 * MM)
 
     def test_layout_exceeding_stroke_rejected(self):
         m = make_model()
@@ -67,11 +64,11 @@ class LayoutTests(unittest.TestCase):
 
     def test_layout_validation_uses_hard_stop_span(self):
         m = make_model()
-        m.free_after = 0.0065   # 10 + 26.5 + 6.5 = 43 < 44 ยังผ่าน (ผ่านเมื่อ free_after < 7.5 mm)
-        m.apply_age(1)
-        m.free_after = 0.0085   # 10 + 26.5 + 8.5 = 45 >= 44 → ไม่ผ่าน
+        m.free_after = 0.0075   # 5 + 26.5 + 7.5 = 39 ... ต้องไม่ผ่านที่ >= 38 ; 0.0065 → 38 ไม่ผ่าน ; 0.0055 → 37 ผ่าน
         with self.assertRaises(ValueError):
             m.apply_age(1)
+        m.free_after = 0.0055
+        m.apply_age(1)
 
     def test_depth_mapping(self):
         m = make_model()

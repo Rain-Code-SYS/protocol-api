@@ -183,3 +183,10 @@ Definition of Done / verification:
 ## 17. Pulley D back to 19.1 mm
 D = 19.1 mm (was 19.01, §3/§13): 0.025013 mm/count, 2400 counts = 60.00 mm, Linear home -10 mm = **-400 counts** (earlier sections quoting 19.01 / -402 / 0.024884 are superseded).
 Firmware `PULLEY_DIAMETER_MM` in needle_haptic.h must be changed to 19.1f together with `ENC1_CPR` 2400.0f, otherwise web depth and firmware force depth disagree by ~0.5%.
+
+## 18. needle_stroke 38 mm and hard stop 5 mm before skin
+
+- User update: the real needle now moves at most **38 mm** (`needle_stroke = 0.038`) and the hard stop is **5 mm** before the skin: Linear `home_val` = **-5 mm** (was -10), `free_before` = 5 mm, home_counts = round(-5/0.025013) = **-200** (`ZERO_ENC;-200`).
+- Max depth from skin = 38 - 5 = 33 mm: pleura (26.5 mm) and lung (x_lung 30.5 mm, margin 2.5 mm) reachable; `_validate_layout` stays `free_before + x_lung < needle_stroke` (35.5 < 38).
+- Applied in tissue_model.py / static/haptic_model.js (DEFAULT_HOME), encoder_service.py DEFAULT_CONFIG, encoder_config.json, tests (fake_board hard stop, e2e fixture, haptic_vectors regenerated).
+- Existing users keep their saved Linear offset (computed for -10 mm): depth reads 5 mm too shallow until they press Set Zero at the hard stop again. Firmware patch (FIRMWARE_ZERO_PATCH.md): `ZERO_ENC;-200`.

@@ -19,7 +19,7 @@ class LockTests(unittest.TestCase):
         self.assertTrue(encoder_service.HARDWARE_LOCKED)
         got = {j: (c["encoder_id"], c["cpr"], c["home_val"], c["invert"]) for j, c in DEFAULT_CONFIG.items()}
         self.assertEqual(got, {"Joint_YAW": ("Enc_3", 1600, 0.0, False), "Joint_PITCH": ("Enc_2", 1600, 63.5, True),
-                               "Linear_INS": ("Enc_1", 2400, -10.0, False)})
+                               "Linear_INS": ("Enc_1", 2400, -5.0, False)})
 
     def test_stored_config_cannot_override_locked_fields_but_keeps_offset(self):
         stored = {j: dict(c) for j, c in DEFAULT_CONFIG.items()}

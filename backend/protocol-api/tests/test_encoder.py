@@ -319,15 +319,15 @@ class AxisCalibrationTests(unittest.TestCase):
 
     def test_helpers_roundtrip_with_linear_home(self):
         m = make_model()
-        self.assertEqual(m.axes["linear"].home_val, -10.0)
+        self.assertEqual(m.axes["linear"].home_val, -5.0)
         raw0 = slider_counts_for_depth(m, 0.0)
         self.assertAlmostEqual(m.joint_values(raw0, 0, 0)["linear_mm"], 0.0, delta=1e-3)
         raw5 = slider_counts_for_depth(m, 5 * MM)
         self.assertAlmostEqual(m.joint_values(raw5, 0, 0)["linear_mm"], 5.0, delta=1e-3)
         self.assertGreaterEqual(m.joint_values(raw5, 0, 0)["linear_mm"], 5.0)
-        # hard stop = home_val -10 mm: raw = offset + home_counts
-        self.assertAlmostEqual(m.joint_values(m.axes["linear"].offset - 400 * HI_RES_CPR // 2400, 0, 0)["linear_mm"],
-                               -10.0, delta=0.004)
+        # hard stop = home_val -5 mm: raw = offset + home_counts
+        self.assertAlmostEqual(m.joint_values(m.axes["linear"].offset - 200 * HI_RES_CPR // 2400, 0, 0)["linear_mm"],
+                               -5.0, delta=0.004)
 
 
 class ProcessEncoderTests(unittest.TestCase):

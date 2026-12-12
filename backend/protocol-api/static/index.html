@@ -1211,7 +1211,7 @@ async function rezeroFetch(){      // หน้า Simulation ไม่มี po
 
 // ---- 3D mechanism (พอร์ตจาก calculate_kinematics / get_transform ใน encoder_debugger.py ผ่าน HapticModel.getTransform / needleTip) ----
 // เรขาคณิตตาม reference: pitch รอบ y แล้ว yaw รอบ z, จุดหมุน pivot (0,0,L_OFFSET=0.01 m), ปลายเข็ม (0,0,L_OFFSET + x) โดย x = linear mm ตรงๆ
-// (ความลึก 0 = ผิวหนัง, Linear ตั้ง home_val = -10 mm ที่ hard stop จึงไม่มี free_before) | ไม่มี SIM_YAW_OFFSET_DEG แล้ว
+// (ความลึก 0 = ผิวหนัง, Linear ตั้ง home_val = -5 mm ที่ hard stop จึงไม่มี free_before) | ไม่มี SIM_YAW_OFFSET_DEG แล้ว
 // ปลายเข็มในภาพ Settings: ที่ท่าอ้างอิง (yaw 0, pitch 90° = เข็มขนานพื้น) เวกเตอร์ในเฟรม reference ชี้ +x; ภาพนี้หมุนเฟรมรอบ z ด้วย SET_VIEW_ROT_Z = -90°
 // เป็น "การหมุนเฟรมแสดงผล" ค่าเดียว (ไม่บวกเข้า yaw ของข้อต่อ) ทำให้ปลายเข็มชี้ -y ตามที่กำหนด — mechTipDir() ตรวจให้ (ดูท้ายส่วนนี้)
 const SET_VIEW_ROT_Z = -Math.PI / 2;

@@ -49,22 +49,22 @@ class ZeroEncOffsetTests(unittest.TestCase):
 
     def test_browser_mode_result_reports_post_command_offset(self):
         r = self.svc.zero("Linear_INS")
-        self.assertEqual((r["command"], r["offset"], r["raw_offset"]), ("ZERO_ENC;-400", 0, 900))
-        self.assertAlmostEqual(r["value"], -10.0, delta=0.02)
+        self.assertEqual((r["command"], r["offset"], r["raw_offset"]), ("ZERO_ENC;-200", 0, 700))
+        self.assertAlmostEqual(r["value"], -5.0, delta=0.02)
 
     def test_invert_sends_signed_counts_and_offset_zero(self):
         self.svc.set_config({"Linear_INS": {"invert": True}})
         r = self.svc.zero("Linear_INS")
-        self.assertEqual((r["command"], r["offset"]), ("ZERO_ENC;400", 0))
-        self.svc.raw["Enc_1"] = 400                       # what the board reports after the command
-        self.assertAlmostEqual(self.svc.state()["joints"]["Linear_INS"]["value"], -10.0, delta=0.02)
+        self.assertEqual((r["command"], r["offset"]), ("ZERO_ENC;200", 0))
+        self.svc.raw["Enc_1"] = 200                       # what the board reports after the command
+        self.assertAlmostEqual(self.svc.state()["joints"]["Linear_INS"]["value"], -5.0, delta=0.02)
 
     def test_queue_failure_falls_back_to_raw_offset(self):
         self.svc._reader = mock.Mock()
         self.svc._reader.queue_command.side_effect = OSError("gone")
         r = self.svc.zero("Linear_INS")
-        self.assertEqual(r["offset"], 900)
-        self.assertEqual(self.svc.config["Linear_INS"]["offset"], 900)
+        self.assertEqual(r["offset"], 700)
+        self.assertEqual(self.svc.config["Linear_INS"]["offset"], 700)
         self.assertIn("ZERO_ENC", self.svc.error)
 
 

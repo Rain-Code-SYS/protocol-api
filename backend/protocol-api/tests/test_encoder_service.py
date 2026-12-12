@@ -106,7 +106,7 @@ class ServiceTests(unittest.TestCase):
     def test_defaults_without_file(self):
         self.assertEqual(self.svc.config, DEFAULT_CONFIG)
         self.assertTrue(self.svc.state()["needs_rezero"])
-        self.assertEqual(self.svc.config["Linear_INS"]["home_val"], -10.0)
+        self.assertEqual(self.svc.config["Linear_INS"]["home_val"], -5.0)
         self.assertEqual({j: c["encoder_id"] for j, c in self.svc.config.items()},
                          {"Joint_YAW": "Enc_3", "Joint_PITCH": "Enc_2", "Linear_INS": "Enc_1"})
 
@@ -119,7 +119,7 @@ class ServiceTests(unittest.TestCase):
         # Yaw ขอ Enc_2 ซ้ำกับ Pitch (ค่าตั้งต้น) -> ทั้งชุดกลับไปจับคู่ encoder ตามค่าเริ่มต้น (yaw=Enc_3) แต่ค่าอื่นที่ใช้ได้ยังอยู่
         self.assertEqual(cfg["Joint_YAW"], {"encoder_id": "Enc_3", "cpr": 2000, "offset": 7, "home_val": 5.0, "invert": True})
         self.assertEqual(cfg["Joint_PITCH"]["cpr"], 1600)
-        self.assertEqual(cfg["Linear_INS"]["home_val"], -10.0)
+        self.assertEqual(cfg["Linear_INS"]["home_val"], -5.0)
         with open(self.path, "w") as f:
             f.write("{not json")
         self.assertEqual(EncoderService(self.path).config, DEFAULT_CONFIG)
@@ -220,7 +220,7 @@ class ServiceTests(unittest.TestCase):
     def test_home_counts_reference_values(self):
         self.assertEqual(home_counts("Joint_YAW", 0, 1600), 0)
         self.assertEqual(home_counts("Joint_PITCH", 90, 1600), 400)
-        self.assertEqual(home_counts("Linear_INS", -10, 2400), -400)
+        self.assertEqual(home_counts("Linear_INS", -5, 2400), -200)
 
     def test_zero_round_trip_deg_and_mm(self):
         self.live(e1=5000, e2=777, e3=-1234)   # yaw = Enc_3, pitch = Enc_2
@@ -231,16 +231,16 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(r["offset"], 777 + 200)   # pitch invert: offset = raw + home_counts
         self.assertAlmostEqual(r["value"], 45.0)
         self.assertEqual(self.svc.config["Joint_PITCH"]["home_val"], 45.0)
-        r = self.svc.zero("Linear_INS")      # home -10 mm = -400 counts (cpr 2400: 10 / 0.025013 = 399.8)
-        self.assertEqual(r["offset"], 5000 + 400)
+        r = self.svc.zero("Linear_INS")      # home -5 mm = -200 counts (cpr 2400: 5 / 0.025013 = 199.9)
+        self.assertEqual(r["offset"], 5000 + 200)
         self.assertEqual(r["unit"], "mm")
-        self.assertAlmostEqual(r["value"], -400 * math.pi * 19.1 / 2400, places=9)
-        self.assertAlmostEqual(r["value"], -10.0, delta=0.5 * math.pi * 19.1 / 2400)
+        self.assertAlmostEqual(r["value"], -200 * math.pi * 19.1 / 2400, places=9)
+        self.assertAlmostEqual(r["value"], -5.0, delta=0.5 * math.pi * 19.1 / 2400)
         st = self.svc.state()
         self.assertAlmostEqual(st["joints"]["Linear_INS"]["value"], r["value"])
         self.assertEqual(st["joints"]["Joint_PITCH"]["net"], 200)
         saved = _jload(self.path)
-        self.assertEqual(saved["Linear_INS"]["offset"], 5400)
+        self.assertEqual(saved["Linear_INS"]["offset"], 5200)
 
     def test_zero_with_invert(self):
         self.live(e2=100)
@@ -272,8 +272,8 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(rd.commands, ["RESET_MEM"])    # ข้อต่ออื่นไม่ส่งคำสั่ง
         with mock.patch.dict(os.environ, {"FIRMWARE_ZERO_ENC": "1"}):
             r = self.svc.zero("Linear_INS")
-        self.assertEqual(rd.commands[-1], "ZERO_ENC;-400")
-        self.assertEqual(r["command"], "ZERO_ENC;-400")
+        self.assertEqual(rd.commands[-1], "ZERO_ENC;-200")
+        self.assertEqual(r["command"], "ZERO_ENC;-200")
 
     # ---------- board reset ----------
     def test_ts_rollback_flags_rezero(self):

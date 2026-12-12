@@ -41,8 +41,8 @@ HAPTIC_X_P = 4.0         # ผิวหนังขาด
 HAPTIC_X_TRANS = 12.0    # เข้าชั้นกล้ามเนื้อ
 HAPTIC_X_PLEURA = 25.0   # เยื่อหุ้มปอดขาด
 HAPTIC_DELTA = 1.5       # ระยะผ่อนแรง delta1 = delta2
-# ท่าตั้งศูนย์ (home_val) ของแต่ละข้อต่อ: Yaw/Pitch = องศา, Linear = mm (hard stop = -free_before = -10 mm, x = 0 คือผิวหนัง)
-DEFAULT_HOME = {"Joint_YAW": 0.0, "Joint_PITCH": 90.0, "Linear_INS": -10.0}
+# ท่าตั้งศูนย์ (home_val) ของแต่ละข้อต่อ: Yaw/Pitch = องศา, Linear = mm (hard stop = -free_before = -5 mm, x = 0 คือผิวหนัง)
+DEFAULT_HOME = {"Joint_YAW": 0.0, "Joint_PITCH": 90.0, "Linear_INS": -5.0}
 JOINT_UNITS = {"Joint_YAW": "deg", "Joint_PITCH": "deg", "Linear_INS": "mm"}
 
 # =============================================================================
@@ -158,8 +158,8 @@ class TissueResistanceModel:
         # --- ระยะฟรีของเข็มและโซนปอด (หน่วย: เมตร) ---
         # แกนความลึก x = 0 คือ "ผิวหนังด้านบนสุดที่เข็มเริ่มแตะ"  (x < 0 = เข็มยังลอยอยู่ในอากาศ)
         #   [ฟรีก่อนเจาะ 10 mm] → [ผิวหนัง..ทะลุเยื่อหุ้มปอด 26 mm] → [ฟรีหลังทะลุ 4 mm] → [ปอด]
-        self.needle_stroke = 0.044   # ระยะกดสูงสุดของเข็มจริง (44 mm วัดจากเครื่องจริง)
-        # free_before: ใช้เป็นแค่ค่าตั้งต้นของ home_val ของ Linear (= -free_before = -10 mm ที่ hard stop) ไม่อยู่ในสูตรความลึกอีก
+        self.needle_stroke = 0.038   # ระยะเคลื่อนที่สูงสุดของเข็มจริง (38 mm ตามเครื่องปัจจุบัน; เดิม 44 mm)
+        # free_before: ใช้เป็นแค่ค่าตั้งต้นของ home_val ของ Linear (= -free_before = -5 mm ที่ hard stop) ไม่อยู่ในสูตรความลึกอีก
         self.free_before = -DEFAULT_HOME["Linear_INS"] / 1000.0
         self.free_after = 0.004      # ระยะฟรีหลังทะลุเยื่อหุ้มปอด (4 mm) เกินจากนี้ = โดนปอด
         self.cavity_friction = True  # True = ในช่วงฟรีหลังทะลุยังมีแรงเสียดทานจากผนังอก (ตามโมเดลเดิม)
@@ -215,7 +215,8 @@ class TissueResistanceModel:
             raise ValueError("x_p + delta1 ต้องน้อยกว่า x_trans")
         if self.x_trans >= self.x_pleura:
             raise ValueError("x_trans ต้องน้อยกว่า x_pleura")
-        # ช่วงเข็มวัดจาก hard stop (x = -free_before) ยาว needle_stroke: ต้องไปถึง x_lung ได้
+        # ช่วงเข็มวัดจาก hard stop (x = -free_before) ยาว needle_stroke: ต้องไปถึงการทะลุเยื่อหุ้มปอดได้
+        # (ปอด x_lung อาจเลยปลายระยะชักจริง: ในซิมใช้ gain ชดเชย ส่วน firmware คิดแรงที่ระยะจริง)
         if self.free_before + self.x_lung >= self.needle_stroke:
             raise ValueError("ระยะฟรี + ชั้นเนื้อเยื่อ เกินระยะกดสูงสุดของเข็ม")
 

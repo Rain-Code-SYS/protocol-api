@@ -12,7 +12,7 @@ Behaviour mirrored from reference/low-lvl main.c:
     ``RESET_MEM`` (prefix match) -> memory reset counter; ``ZERO_ENC;<counts>`` only when ``zero_enc=True``
     (patched firmware, docs/FIRMWARE_ZERO_PATCH.md): loads enc1 with <counts> and resets memory.
   * force is computed from the *firmware's own* enc1 = raw counts since boot (no host offset, stock firmware: x_fw = 0 at the
-    hard stop, i.e. 10 mm 'earlier' than the host depth; ZERO_ENC fixes that), 0..12 N, voltage = F/12*3.3, dac = norm*4095, pwm = norm*8499.
+    hard stop, i.e. 5 mm 'earlier' than the host depth; ZERO_ENC fixes that), 0..12 N, voltage = F/12*3.3, dac = norm*4095, pwm = norm*8499.
 
 Fault injection: ``hold_back`` (withhold the tail of the stream = split a line across reads), ``chunk`` (max bytes per read:
 1 = byte-at-a-time delivery), ``inject(raw)`` (garbage), ``truncate_next_data(k)``, ``reset_board()`` (ts rollback + encoders
@@ -71,7 +71,7 @@ class Trajectory:
         return tuple(int(round(v)) for v in k[-1][1:])
 
     @staticmethod
-    def counts_for_depth(mm: float, hard_stop_mm: float = -10.0) -> float:
+    def counts_for_depth(mm: float, hard_stop_mm: float = -5.0) -> float:
         """enc1 counts (from boot at the hard stop) for needle depth ``mm`` below the skin."""
         return (mm - hard_stop_mm) / MM_PER_COUNT
 

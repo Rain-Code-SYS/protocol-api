@@ -158,7 +158,7 @@ class BackendDefaultsTests(unittest.TestCase):
             jv = m.joint_values(777, -333, 1234)
             self.assertAlmostEqual(jv["yaw_deg"], 0.0, places=6)
             self.assertAlmostEqual(jv["pitch_deg"], 90.0, places=6)
-            self.assertAlmostEqual(jv["linear_mm"], home_counts("Linear_INS", -10.0, 2400) * math.pi * 19.1 / 2400, places=6)
+            self.assertAlmostEqual(jv["linear_mm"], home_counts("Linear_INS", -5.0, 2400) * math.pi * 19.1 / 2400, places=6)
 
 
 class AutoSyncTests(unittest.TestCase):
