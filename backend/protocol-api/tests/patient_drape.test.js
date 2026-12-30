@@ -54,22 +54,18 @@ test('ผ้าทั้งสองชั้นอยู่เหนือผ�
   assert.equal(thin, 0, 'ผ้าบางกว่า 3.5 มม. ' + thin + '/' + cells + ' จุด');
 });
 
-test('ไม่คลุมมือ/แขน: ยอดแขนพ้นผ้าอย่างน้อย 1 ซม. (เฉลี่ยทุกบล็อก ~2.5 ซม. ของแขน; แขนวางบนผ้า)', () => {
-  const span = D.endZ - D.topZ, bins = new Map();
+test('ไม่คลุมมือ/แขน และผ้าไม่กินเข้าแขน: ผ้ารองใต้แขน ผิวแขนไม่จมใต้ผ้า', () => {
+  const span = D.endZ - D.topZ;
+  let n = 0, buried = 0;
   for (let k = 0; k < skin.length; k += 3) {
     const x = skin[k], y = skin[k + 1], z = skin[k + 2];
     if (!(z < -0.05 && z > -0.54 && Math.abs(y) > PatientDrape.torsoEdge(z) + 0.02) || Math.abs(y) > 0.3) continue;
     const i = Math.round((z - D.topZ) / span * (D.rows - 1)), W = D.halfW[i];
-    const j = Math.round((y + W) / (2 * W) * (D.topN - 1)), key = Math.round(i / 4) * 1000 + Math.round(j / 4);
-    const b = bins.get(key) || {top: -Infinity, sum: 0, n: 0, cols: new Set()};
-    b.top = Math.max(b.top, x);
-    for (let di = -2; di <= 2; di++) for (let dj = -2; dj <= 2; dj++) { const col = (i + di) * D.cols + D.sideN + j + dj; if (!b.cols.has(col)) { b.cols.add(col); b.sum += P[col * 3]; b.n++; } }
-    bins.set(key, b);
+    const j = Math.round((y + W) / (2 * W) * (D.topN - 1)), idx = i * D.cols + D.sideN + j;
+    n++; if (P[idx * 3] > x) buried++;
   }
-  assert.ok(bins.size > 30);
-  let bad = 0;
-  for (const b of bins.values()) if (b.sum / b.n > b.top - 0.01) bad++;
-  assert.ok(bad <= 1, 'ผ้าคลุมยอดแขน ' + bad + ' บล็อก');   // ปลายนิ้ว/ขอบแขนบางมาก อนุโลม 1 บล็อก
+  assert.ok(n > 1000);
+  assert.ok(buried / n < 0.01, 'ผิวแขนจมใต้ผ้า ' + buried + '/' + n + ' จุด');
 });
 
 test('ผ้าไม่ทะลุเบาะเตียง: ส่วนบนเตียงสูงกว่าผิวเบาะ ส่วนที่ห้อยอยู่นอกขอบเตียง', () => {
