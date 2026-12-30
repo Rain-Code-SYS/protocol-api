@@ -57,7 +57,7 @@ function makeSandbox() {
   const credit = {hidden: true, textContent: ''}, calls = [], roomCalls = [];
   const sandbox = {
     THREE, ANAT: null, console, Math, Float32Array,
-    SIM_SITE: Anatomy.SITE, SkinWindow, SKIN_WINDOW: {radius: 0.055, soft: 0.55, alpha: 0.14, tint: 0xdff0ff, tintAmount: 0.6}, SKIN_WINDOW_AT_TARGET: true,
+    SIM_SITE: Anatomy.SITE, simApplyLight() {}, SkinWindow, SKIN_WINDOW: {radius: 0.055, soft: 0.55, alpha: 0.14, tint: 0xdff0ff, tintAmount: 0.6}, SKIN_WINDOW_AT_TARGET: true,
     $: id => (id === 'simCredit' ? credit : {}),
     simRender: () => calls.push('render'),
     document: {createElement: () => ({getContext: () => ({})})},
@@ -204,4 +204,16 @@ test('index.html โหลด patient_drape.js ก่อนใช้ และ�
   assert.ok(html.includes('<script src="/static/patient_drape.js"></script>'));
   assert.ok(html.indexOf('/static/patient_drape.js') < html.indexOf('function simAttachAnatomy'));
   assert.ok(/G\.drape\.visible = simLayers\.skin/.test(html));
+});
+
+test('ตัวปรับความสว่างห้อง: มีแถบเลื่อนใน Settings, คูณความสว่างไฟทุกดวงจากค่าตั้งต้น และสีผิว F2C4A1', () => {
+  assert.ok(/id="simLight"[^>]*type="range"|type="range" id="simLight"/.test(html));
+  const lights = [{isLight: true, intensity: 0.7, userData: {}}, {isLight: true, intensity: 0.5, userData: {}}, {isLight: false, intensity: 9, userData: {}}];
+  const sb = {simGL: {scene: {traverse: fn => lights.forEach(fn)}}, simLightK: 0.5};
+  vm.runInNewContext(extractFunction('simApplyLight') + ';simApplyLight(); sb.k = 1;', Object.assign(sb, {sb}));
+  assert.ok(Math.abs(lights[0].intensity - 0.35) < 1e-9 && Math.abs(lights[1].intensity - 0.25) < 1e-9);
+  assert.equal(lights[2].intensity, 9);
+  sb.simLightK = 1; vm.runInNewContext(extractFunction('simApplyLight') + ';simApplyLight();', sb);
+  assert.ok(Math.abs(lights[0].intensity - 0.7) < 1e-9, 'กลับไปค่าเดิมได้ ไม่สะสม');
+  assert.ok(/color: 0xF2C4A1/.test(html));
 });
