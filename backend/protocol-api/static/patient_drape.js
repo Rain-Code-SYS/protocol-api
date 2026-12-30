@@ -49,14 +49,14 @@
   function heightMap(pos, o) {
     const c = o.cell, ymax = o.halfWidth + 0.05, zmin = o.endZ, zmax = o.topZ + 0.1;
     const ny = Math.ceil(2 * ymax / c) + 1, nz = Math.ceil((zmax - zmin) / c) + 1;
-    const H = new Float32Array(nz * ny).fill(-Infinity), arm = new Float32Array(nz * ny).fill(Infinity), zone = new Uint8Array(nz * ny);
+    const H = new Float32Array(nz * ny).fill(-Infinity), arm = new Float32Array(nz * ny).fill(-Infinity), zone = new Uint8Array(nz * ny);
     const inArm = (y, z) => z < -0.05 && z > -0.54 && Math.abs(y) > torsoEdge(z) + 0.02;   // แขน/มือที่วางข้างตัว: ไม่คลุม
     for (let iz = 0; iz < nz; iz++) for (let iy = 0; iy < ny; iy++) if (inArm(iy * c - ymax, zmin + iz * c)) zone[iz * ny + iy] = 1;
     for (let k = 0; k < pos.length; k += 3) {
       const y = pos[k + 1], z = pos[k + 2];
       if (z < zmin || z > zmax || Math.abs(y) > ymax) continue;
       const iy = Math.round((y + ymax) / c), iz = Math.round((z - zmin) / c), idx = iz * ny + iy;
-      if (inArm(y, z)) { if (pos[k] < arm[idx]) arm[idx] = pos[k]; continue; }
+      if (inArm(y, z)) { if (pos[k] > arm[idx]) arm[idx] = pos[k]; continue; }   // arm = ยอดบนสุดของแขนในช่อง
       if (pos[k] > H[idx]) H[idx] = pos[k];
     }
     return {H, arm, zone, ny, nz, c, ymax, zmin, zmax};
@@ -105,8 +105,8 @@
       for (let z = nz - 1; z >= 0; z--) for (let y = ny - 1; y >= 0; y--) { const i = z * ny + y; relax(z, y, i, 1, 0, cs); relax(z, y, i, 0, 1, cs); relax(z, y, i, 1, 1, dg); relax(z, y, i, 1, -1, dg); }
     }
     const MIN = {init: Infinity, step: (a, v) => Math.min(a, v), done: a => a};
-    const armD = pass(m.arm, 2, MIN);        // รอยเท้าแขนต่อเนื่อง (จุดยอดแขนห่าง ๆ ไม่ทำให้เป็นฟันหวี)
-    const cap = () => { for (let i = 0; i < H.length; i++) if (m.zone[i] && armD[i] !== Infinity) H[i] = Math.min(H[i], armD[i] - 0.085); };   // ผ้าอยู่ใต้แขนเสมอ ไม่ทะลุ/ไม่คลุมแขน
+    const armD = pass(m.arm, 2, MAX);        // รอยเท้าแขนต่อเนื่อง (จุดยอดแขนห่าง ๆ ไม่ทำให้เป็นฟันหวี)
+    const cap = () => { for (let i = 0; i < H.length; i++) if ((m.zone[i] || m.arm[i] > -Infinity) && armD[i] > -Infinity) H[i] = Math.min(H[i], armD[i] - 0.055); };   // แขนวางบนผ้า: ผ้าอาจรองรับแขนส่วนล่าง แต่ยอดแขนต้องพ้นผ้าอย่างน้อย 5 ซม. (ไม่คลุมแขน และไม่เป็นร่องลึกรอบแขน)   // ผ้าอยู่ใต้แขนเสมอ ไม่ทะลุ/ไม่คลุมแขน
     cap();
     // ผ้าจริงเรียบกว่าผิวหุ่นมาก: เกลี่ยแรง ๆ ให้เป็นผืนนุ่ม แล้วยกกลับเฉพาะเท่าที่จำเป็นให้พ้นผิวจริง (ยกด้วยพื้นผิว "ส่วนขาด" ที่เกลี่ยแล้ว ไม่ใช่ตามยอดแหลมทีละช่อง)
     const target = Float32Array.from(H);
