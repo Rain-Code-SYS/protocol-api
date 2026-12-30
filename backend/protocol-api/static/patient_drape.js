@@ -100,16 +100,18 @@
     const MIN = {init: Infinity, step: (a, v) => Math.min(a, v), done: a => a};
     const armD = pass(m.arm, 1, MIN);                      // ผิวล่างสุดของแขน (ขยาย 1 ช่อง: ไม่ใช่จุดยอดห่าง ๆ จึงไม่เป็นฟันหวี)
     const under = i => armD[i] !== Infinity && (m.zone[i] || m.arm[i] !== Infinity);
-    // ผ้าพับรองใต้แขน: แขนวางอยู่บนผ้า (ผ้าจ่อใต้ผิวแขนเล็กน้อย) ไม่คลุมแขน ไม่เป็นร่องลึกรอบแขน และไม่กินเข้าไปในแขน
-    const support = () => { for (let i = 0; i < H.length; i++) if (under(i)) H[i] = clamp(H[i], armD[i] - 0.034, armD[i] - 0.016); };
-    support();
+    // แขนลอยเหนือเตียง: ผ้าตกลงข้างลำตัวใต้แขน ห้ามสูงเกินผิวล่างของแขน (ไม่กินแขน ไม่คลุมแขน)
+    const cap = () => { for (let i = 0; i < H.length; i++) if (under(i)) H[i] = Math.min(H[i], armD[i] - 0.03); };
     // ผ้าตกลงตามแรงโน้มถ่วง = ขยายผิวด้วย "กรวย" ลาดชัน slope (สูง/ระยะ): ผ้าถูกค้ำที่จุดสูง แล้วลาดลงรอบข้างและขึงข้ามซอกแคบ
-    const cs = slope * m.c, dg = cs * Math.SQRT2;
-    const relax = (z, y, i, dz, dy, d) => { const zz = z + dz, yy = y + dy; if (zz < 0 || zz >= nz || yy < 0 || yy >= ny) return; const v = H[zz * ny + yy] - d; if (v > H[i]) H[i] = v; };
+    // ช่วงสะโพก-เอว (แขนอยู่ข้างตัว) ผ้าตกตั้งชันตามข้างลำตัวลงถึงเตียง เหมือนผ้าคลุมตัวจริง ส่วนช่วงขาลาดนุ่มตามค่า slope
+    const sr = Float32Array.from({length: nz}, (_, iz) => { const z = m.zmin + iz * m.c; return slope + (slope * 4 - slope) * (1 - smooth(-0.5, -0.62, z)); });
+    const relax = (z, y, i, dz, dy, k) => { const zz = z + dz, yy = y + dy; if (zz < 0 || zz >= nz || yy < 0 || yy >= ny) return; const v = H[zz * ny + yy] - k * m.c * sr[z]; if (v > H[i]) H[i] = v; };
+    const R2 = Math.SQRT2;
     for (let rep = 0; rep < 2; rep++) {
-      for (let z = 0; z < nz; z++) for (let y = 0; y < ny; y++) { const i = z * ny + y; relax(z, y, i, -1, 0, cs); relax(z, y, i, 0, -1, cs); relax(z, y, i, -1, -1, dg); relax(z, y, i, -1, 1, dg); }
-      for (let z = nz - 1; z >= 0; z--) for (let y = ny - 1; y >= 0; y--) { const i = z * ny + y; relax(z, y, i, 1, 0, cs); relax(z, y, i, 0, 1, cs); relax(z, y, i, 1, 1, dg); relax(z, y, i, 1, -1, dg); }
+      for (let z = 0; z < nz; z++) for (let y = 0; y < ny; y++) { const i = z * ny + y; relax(z, y, i, -1, 0, 1); relax(z, y, i, 0, -1, 1); relax(z, y, i, -1, -1, R2); relax(z, y, i, -1, 1, R2); }
+      for (let z = nz - 1; z >= 0; z--) for (let y = ny - 1; y >= 0; y--) { const i = z * ny + y; relax(z, y, i, 1, 0, 1); relax(z, y, i, 0, 1, 1); relax(z, y, i, 1, 1, R2); relax(z, y, i, 1, -1, R2); }
     }
+    cap();
     // ผ้าจริงเรียบกว่าผิวหุ่นมาก: เกลี่ยแรง ๆ ให้เป็นผืนนุ่ม แล้วยกกลับเฉพาะเท่าที่จำเป็นให้พ้นผิวจริง (ยกด้วยพื้นผิว "ส่วนขาด" ที่เกลี่ยแล้ว ไม่ใช่ตามยอดแหลมทีละช่อง)
     const target = Float32Array.from(H);
     let B = H; for (let k = 0; k < blur; k++) B = pass(B, 3, AVG);
@@ -118,7 +120,7 @@
     const D = pass(pass(deficit, 3, MAX), 3, AVG);        // เฉลี่ยรัศมีเท่ากับตัวขยาย ⇒ ไม่ต่ำกว่าส่วนขาดจริง
     H = Float32Array.from(B, (v, i) => v + D[i]);
     void target;
-    support();
+    cap();
     return Object.assign({}, m, {H});
   }
 
