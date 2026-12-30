@@ -15,4 +15,3 @@ Note on licence text: the header of each OBJ file in the downloaded archive stil
 "Creative Commons Attribution-Share Alike 2.1 Japan", while the licence page of the database (updated 2025-02-27)
 states CC Attribution 4.0 International. Check https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html
 before redistributing, and keep both notices if in doubt. This file is not legal advice.
-Genital region of the mannequin skin removed and smoothed (tools/smooth_crotch.py).
