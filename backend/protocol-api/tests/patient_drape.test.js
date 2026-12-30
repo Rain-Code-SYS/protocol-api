@@ -43,6 +43,7 @@ test('ผ้าทั้งสองชั้นอยู่เหนือผ�
     if (z > D.topZ - 0.02 || z < D.endZ) continue;
     const i = Math.round((z - D.topZ) / span * (D.rows - 1)), W = D.halfW[i];
     if (Math.abs(y) > W - 0.01) continue;
+    if (z < -0.05 && z > -0.54 && Math.abs(y) > PatientDrape.torsoEdge(z) + 0.02) continue;   // แขน: ตรวจแยกในเทสต์ถัดไป
     const j = Math.round((y + W) / (2 * W) * (D.topN - 1)), idx = i * D.cols + D.sideN + j;
     n++;
     if (P[idx * 3] < x - 0.0005 || P[(D.layer + idx) * 3] < x - 0.0005) pierce++;
@@ -53,22 +54,18 @@ test('ผ้าทั้งสองชั้นอยู่เหนือผ�
   assert.equal(thin, 0, 'ผ้าบางกว่า 3.5 มม. ' + thin + '/' + cells + ' จุด');
 });
 
-test('ไม่คลุมมือ/แขนที่วางข้างตัว: ผ้าแคบกว่าขอบด้านในของแขนช่วงสะโพก และกว้างเต็มเตียงเมื่อพ้นมือ', () => {
-  // ขอบด้านในของแขนตามผิวหุ่น (|y| ต่ำสุดของจุดยอดที่อยู่นอกลำตัว) ที่ z ช่วง -0.12..-0.45
-  const armInner = z => {
-    let best = Infinity;
-    for (let k = 0; k < skin.length; k += 3) if (Math.abs(skin[k + 2] - z) < 0.008) {
-      const y = Math.abs(skin[k + 1]); if (y > 0.175 && y < best) best = y;
-    }
-    return best;
-  };
-  for (const z of [-0.15, -0.25, -0.35]) {
-    const i = Math.round((z - D.topZ) / (D.endZ - D.topZ) * (D.rows - 1)), a = armInner(z);
-    assert.ok(Number.isFinite(a));
-    assert.ok(D.halfW[i] < a - 0.005, 'z=' + z + ' ผ้ากว้าง ' + D.halfW[i] + ' แต่แขนเริ่มที่ ' + a);
+test('ไม่คลุมมือ/แขนที่วางข้างตัว: ผ้าอยู่ใต้แขนทุกจุด (ทั้งสองชั้น) ไม่ทะลุขึ้นมาคลุม', () => {
+  const span = D.endZ - D.topZ;
+  let n = 0, bad = 0;
+  for (let k = 0; k < skin.length; k += 3) {
+    const x = skin[k], y = skin[k + 1], z = skin[k + 2];
+    if (!(z < -0.05 && z > -0.54 && Math.abs(y) > PatientDrape.torsoEdge(z) + 0.02) || Math.abs(y) > 0.3) continue;
+    const i = Math.round((z - D.topZ) / span * (D.rows - 1)), W = D.halfW[i];
+    const j = Math.round((y + W) / (2 * W) * (D.topN - 1)), idx = i * D.cols + D.sideN + j;
+    n++; if (P[idx * 3] > x - 0.003) bad++;
   }
-  const last = D.halfW[D.rows - 1];
-  assert.ok(last > 0.3, 'ช่วงขา/เท้าผ้าต้องกว้างเต็มเตียง');
+  assert.ok(n > 1000);
+  assert.equal(bad, 0, 'ผ้าสูงกว่าผิวแขน ' + bad + ' จุด');
 });
 
 test('ผ้าไม่ทะลุเบาะเตียง: ส่วนบนเตียงสูงกว่าผิวเบาะ ส่วนที่ห้อยอยู่นอกขอบเตียง', () => {

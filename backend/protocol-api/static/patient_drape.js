@@ -23,6 +23,7 @@
     thick: 0.005,         // ความหนาผ้า (ชั้นบน-ล่าง) หนาขึ้นที่ขอบพับ
     cell: 0.012,          // ขนาดช่องแผนที่ความสูง
     cols: 120, rows: 150, // ความละเอียดตาข่ายผ้า (ข้ามตัว x ตามความยาว)
+    slope: 1.6,           // ความชันที่ผ้าตกลงจากจุดสูง (สูง/ระยะ)
     seed: 7,
   };
 
@@ -48,21 +49,23 @@
   function heightMap(pos, o) {
     const c = o.cell, ymax = o.halfWidth + 0.05, zmin = o.endZ, zmax = o.topZ + 0.1;
     const ny = Math.ceil(2 * ymax / c) + 1, nz = Math.ceil((zmax - zmin) / c) + 1;
-    const H = new Float32Array(nz * ny).fill(-Infinity);
+    const H = new Float32Array(nz * ny).fill(-Infinity), arm = new Float32Array(nz * ny).fill(Infinity), zone = new Uint8Array(nz * ny);
+    const inArm = (y, z) => z < -0.05 && z > -0.54 && Math.abs(y) > torsoEdge(z) + 0.02;   // แขน/มือที่วางข้างตัว: ไม่คลุม
+    for (let iz = 0; iz < nz; iz++) for (let iy = 0; iy < ny; iy++) if (inArm(iy * c - ymax, zmin + iz * c)) zone[iz * ny + iy] = 1;
     for (let k = 0; k < pos.length; k += 3) {
       const y = pos[k + 1], z = pos[k + 2];
       if (z < zmin || z > zmax || Math.abs(y) > ymax) continue;
-      if (z < -0.05 && z > -0.54 && Math.abs(y) > torsoEdge(z) + 0.02) continue;   // แขน/มือที่วางข้างตัว: ไม่คลุม
       const iy = Math.round((y + ymax) / c), iz = Math.round((z - zmin) / c), idx = iz * ny + iy;
+      if (inArm(y, z)) { if (pos[k] < arm[idx]) arm[idx] = pos[k]; continue; }
       if (pos[k] > H[idx]) H[idx] = pos[k];
     }
-    return {H, ny, nz, c, ymax, zmin, zmax};
+    return {H, arm, zone, ny, nz, c, ymax, zmin, zmax};
   }
 
   /** เติมช่องว่าง (ไม่มีจุดยอด) ด้วยค่าเฉลี่ยเพื่อนบ้าน แล้ว max-filter ให้ผ้าขึงข้ามซอกแคบ และเกลี่ยให้เรียบ */
-  function smoothMap(m, floorX, spread, blur) {
+  function smoothMap(m, floorX, spread, blur, slope) {
     const {ny, nz} = m;
-    let H = Float32Array.from(m.H, v => (v === -Infinity ? NaN : v));
+    let H = Float32Array.from(m.H, (v, i) => (m.zone[i] ? floorX : v === -Infinity ? NaN : v));   // ช่องแขน = ระดับเบาะ (ไม่เติมจากลำตัว)
     for (let it = 0; it < 40; it++) {          // เติมช่องว่างจากรอบข้าง
       let left = 0; const N = Float32Array.from(H);
       for (let z = 0; z < nz; z++) for (let y = 0; y < ny; y++) {
@@ -94,10 +97,19 @@
     };
     const MAX = {init: -Infinity, step: (a, v) => Math.max(a, v), done: a => a};
     const AVG = {init: 0, step: (a, v) => a + v, done: (a, n) => a / n};
-    H = pass(H, spread, MAX);                    // ผ้าขึงข้ามซอก (ช่องระหว่างขา/ข้างเอว)
-    for (let k = 0; k < 3; k++) H = pass(H, blur, AVG);
+    // ผ้าตกลงตามแรงโน้มถ่วง = ขยายผิวด้วย "กรวย" ลาดชัน slope (สูง/ระยะ): ผ้าถูกค้ำที่จุดสูง แล้วลาดลงรอบข้างและขึงข้ามซอกแคบ
+    const cs = slope * m.c, dg = cs * Math.SQRT2;
+    const relax = (z, y, i, dz, dy, d) => { const zz = z + dz, yy = y + dy; if (zz < 0 || zz >= nz || yy < 0 || yy >= ny) return; const v = H[zz * ny + yy] - d; if (v > H[i]) H[i] = v; };
+    for (let rep = 0; rep < 2; rep++) {
+      for (let z = 0; z < nz; z++) for (let y = 0; y < ny; y++) { const i = z * ny + y; relax(z, y, i, -1, 0, cs); relax(z, y, i, 0, -1, cs); relax(z, y, i, -1, -1, dg); relax(z, y, i, -1, 1, dg); }
+      for (let z = nz - 1; z >= 0; z--) for (let y = ny - 1; y >= 0; y--) { const i = z * ny + y; relax(z, y, i, 1, 0, cs); relax(z, y, i, 0, 1, cs); relax(z, y, i, 1, 1, dg); relax(z, y, i, 1, -1, dg); }
+    }
+    const cap = () => { for (let i = 0; i < H.length; i++) if (m.arm[i] !== Infinity) H[i] = Math.min(H[i], m.arm[i] - 0.045); };   // ผ้าอยู่ใต้แขนเสมอ ไม่ทะลุ/ไม่คลุมแขน
+    cap();
+    for (let k = 0; k < blur; k++) H = pass(H, 1, AVG);
+    cap();
     const near = pass(Float32Array.from(m.H, v => (v === -Infinity ? floorX : v)), 1, MAX);   // การเกลี่ยทำยอดผิวต่ำลง: ห้ามต่ำกว่าผิวจริงในช่องข้างเคียง
-    for (let i = 0; i < H.length; i++) H[i] = Math.max(H[i], near[i]);
+    for (let i = 0; i < H.length; i++) if (m.arm[i] === Infinity) H[i] = Math.max(H[i], near[i]);
     return Object.assign({}, m, {H});
   }
 
@@ -118,11 +130,11 @@
     const padTopX = backX, padBottomX = backX - o.padThickness, hangX = padBottomX - o.hang;
     const raw = heightMap(pos, o);
     for (let i = 0; i < raw.H.length; i++) if (raw.H[i] === -Infinity) raw.H[i] = padTopX;   // ช่องว่าง = ระดับเบาะ
-    const sm = smoothMap(raw, padTopX + 0.01, 2, 1);    // ขึงข้ามซอก ~5 ซม. แล้วเกลี่ย: ผ้าไม่แนบทุกส่วนโค้งของขา
+    const sm = smoothMap(raw, padTopX + 0.01, 0, 2, o.slope);    // ขึงข้ามซอก ~5 ซม. แล้วเกลี่ย: ผ้าไม่แนบทุกส่วนโค้งของขา
     const R = o.rows, Cn = o.cols, hw = o.halfWidth;
     const topN = Math.round(Cn * 0.62), sideN = Math.floor((Cn - topN) / 2);
     const total = sideN * 2 + topN, N = R * total;
-    const P = new Float32Array(N * 2 * 3), U = new Float32Array(N * 2 * 2), halfW = new Float32Array(R);
+    const C = new Float32Array(N * 2 * 3).fill(1), P = new Float32Array(N * 2 * 3), U = new Float32Array(N * 2 * 2), halfW = new Float32Array(R);
     const zTop = o.topZ, zEnd = o.endZ, edgeX = padTopX + o.gap;
     const topX = (y, z, free) => {                       // ความสูงผ้าบนเตียงที่ (y,z): ผิวที่เกลี่ยแล้ว + ช่องว่าง + ริ้วพับ (เป็นบวกเสมอ)
       const base = Math.max(sample(sm, y, z) + o.gap, edgeX);
@@ -133,18 +145,18 @@
     for (let i = 0; i < R; i++) {
       const z = zTop + (zEnd - zTop) * i / (R - 1);
       const tail = smooth(-1.17, zEnd, z), dz = zTop - z;
-      const m = 1 - smooth(-0.52, -0.62, z);             // 1 = ช่วงมือ/แขนวางข้างตัว: ผ้าแคบลงเหลือแค่ตัว ไม่คลุมแขน
-      const W = hw - (hw - (torsoEdge(z) + 0.028)) * m;
+      const m = 0, W = hw;                                 // ผ้ากว้างเต็มเตียงตลอด: แขนอยู่เหนือผ้า (ผ้าลู่ลงใต้แขน) ไม่ต้องเว้นขอบ
       halfW[i] = W;
       let run = 0, px = 0, py = 0;
       for (let j = 0; j < total; j++) {
-        let y, x;
+        let y, x, shade = 1;
         if (j >= sideN && j < sideN + topN) {
           const f = (j - sideN) / (topN - 1);
           y = -W + 2 * W * f; x = topX(y, z);
           if (tail > 0) x = x * (1 - tail) + (edgeX + 0.004) * tail;
           const roll = dz < 0.09 ? Math.sin(Math.PI * dz / 0.09) : 0;   // ขอบบนที่เอว: พับม้วนเป็นขอบหนา
           x += 0.005 * roll * (0.75 + 0.25 * Math.sin(y * 31 + 1));
+          shade = 0.80 + 0.20 * smooth(0, 0.035, x - Math.max(sample(raw, y, z), padTopX));   // ผ้าที่แนบผิวเข้มกว่าเล็กน้อย (เงาสัมผัส) ส่วนที่ขึงลอยสว่างกว่า
         } else {
           const left = j >= sideN + topN, sgn = left ? 1 : -1;
           const f = left ? 1 - (j - sideN - topN + 1) / sideN : j / sideN;   // f=1 ที่ขอบบนตัว/เตียง, 0 ที่ชายผ้า
@@ -158,8 +170,10 @@
           y = sgn * (W + 0.004 + 0.018 * (1 - f) * calm + bell + Math.max(0, folds + 0.03 * w * calm));   // ผ้าไม่ย้อนเข้าเตียง: ร่องผ้าเป็นการพองออกด้านนอกอย่างเดียว
           x += 0.012 * vnoise(z * 13, f * 4, o.seed + 11) * w * calm;
           if (tail > 0) x = x * (1 - tail) + Math.min(x, edgeX) * tail;
+          shade = 0.62 + 0.38 * Math.pow(f, 0.8) - 0.06 * clamp(folds / 0.03, 0, 1);   // ชายผ้าห้อยลึกใต้เตียงอยู่ในเงา
         }
         const k = (i * total + j);
+        C[k * 3] = C[k * 3 + 1] = C[k * 3 + 2] = shade; C[(N + k) * 3] = C[(N + k) * 3 + 1] = C[(N + k) * 3 + 2] = shade * 0.8;
         P[k * 3] = x; P[k * 3 + 1] = y; P[k * 3 + 2] = z;
         if (j) run += Math.hypot(x - px, y - py); px = x; py = y;
         U[k * 2] = run / 0.05; U[k * 2 + 1] = z / 0.05;
@@ -194,7 +208,7 @@
       strip(l + total, l, N + l + total, N + l);
       strip(r, r + total, N + r, N + r + total);
     }
-    return {rows: R, cols: total, sideN, topN, positions: P, uvs: U, indices: Uint32Array.from(idxs), layer: N, halfW, topZ: zTop, endZ: zEnd, surface: sm};
+    return {rows: R, cols: total, sideN, topN, positions: P, uvs: U, colors: C, indices: Uint32Array.from(idxs), layer: N, halfW, topZ: zTop, endZ: zEnd, surface: sm};
   }
 
   /** ผ้า THREE.Mesh (ภาพเท่านั้น ไม่ถูกยิงรังสี): mat = วัสดุ (ไม่ใส่ = ผ้าฝ้ายฟ้าอ่อนด้าน มีลายทอ), canvas = () => canvas สำหรับลายทอ */
@@ -210,15 +224,16 @@
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(data.positions, 3));
     if (data.uvs) g.setAttribute('uv', new THREE.BufferAttribute(data.uvs, 2));
+    if (data.colors) g.setAttribute('color', new THREE.BufferAttribute(data.colors, 3));
     g.setIndex(new THREE.BufferAttribute(data.indices, 1));
     g.computeVertexNormals();
     const map = weave(THREE, canvas);
-    const m = mat || new THREE.MeshPhongMaterial({color: map ? 0xffffff : 0xb9d6e2, map: map || null, shininess: 5, specular: 0x1c1c1c, side: THREE.DoubleSide});
+    const m = mat || new THREE.MeshPhongMaterial({color: map ? 0xffffff : 0xb9d6e2, map: map || null, vertexColors: !!data.colors, shininess: 5, specular: 0x1c1c1c, side: THREE.DoubleSide});
     const me = new THREE.Mesh(g, m);
     me.name = 'patient-drape';
     me.raycast = function () {};                         // ไม่ให้เมาส์/รังสีจับผ้า
     return me;
   }
 
-  return {build, mesh, DEFAULTS};
+  return {build, mesh, torsoEdge, DEFAULTS};
 });
