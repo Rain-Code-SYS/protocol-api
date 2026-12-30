@@ -1545,11 +1545,11 @@ function simAttachAnatomy(A){   // สลับลำตัว/กระดู�
     [G.target, zone].forEach(o => o.traverse(c => { c.renderOrder = 10; if (c.material) c.material.transparent = true; }));
   }
   [G.skin, G.body, G.ribs, G.zone, G.lungs, G.pick].forEach(o => P.add(o));
-  if (G.drape) { G.drape.geometry.dispose(); G.drape.material.dispose(); G.drape = null; }
+  if (G.drape) { G.drape.geometry.dispose(); if (G.drape.material.map) G.drape.material.map.dispose(); G.drape.material.dispose(); G.drape = null; }
   if (typeof PatientDrape !== 'undefined') {   // ผ้าคลุมตั้งแต่เอวลงไป (ภาพอย่างเดียว ไม่ถูกยิงรังสี/ชนเข็ม) สร้างจากผิวหุ่นจริง
     try {
       const sk = A.manifest.meshes.find(m => m.group === 'skin');
-      G.drape = PatientDrape.mesh(THREE, PatientDrape.build(A.meshData(sk).positions, {backX: A.landmarks.backX}));
+      G.drape = PatientDrape.mesh(THREE, PatientDrape.build(A.meshData(sk).positions, {backX: A.landmarks.backX}), null, () => document.createElement('canvas'));
       P.add(G.drape);
     } catch (e) { console.warn('[Sim] สร้างผ้าคลุมไม่ได้:', e); }
   }

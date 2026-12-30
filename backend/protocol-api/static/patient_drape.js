@@ -19,7 +19,8 @@
     halfWidth: 0.31,      // ครึ่งความกว้างเบาะเตียง
     padThickness: 0.09,
     hang: 0.24,           // ผ้าห้อยลงข้างเตียงต่ำกว่าผิวเบาะเท่าใด
-    gap: 0.004,           // ผ้าลอยพ้นผิวหนังเท่านี้
+    gap: 0.012,           // ผ้าลอยพ้นผิวหนังเท่านี้ (ผ้าหนา ~8 มม. ชั้นล่างยังพ้นผิวอีก 4 มม.)
+    thick: 0.008,         // ความหนาผ้า (ชั้นบน-ล่าง) หนาขึ้นที่ขอบพับ
     cell: 0.012,          // ขนาดช่องแผนที่ความสูง
     cols: 120, rows: 150, // ความละเอียดตาข่ายผ้า (ข้ามตัว x ตามความยาว)
     seed: 7,
@@ -35,6 +36,14 @@
     return (n(i, j) * (1 - a) + n(i + 1, j) * a) * (1 - b) + (n(i, j + 1) * (1 - a) + n(i + 1, j + 1) * a) * b;
   }
 
+  // ขอบด้านข้างของลำตัว/สะโพก (|y|) ที่ระดับ z: ถัดออกไปเป็นแขนที่วางข้างตัว (วัดจากผิวหุ่น: แขนเริ่มที่ ~ +4 ซม.)
+  const TORSO_EDGE = [[-0.05, 0.14], [-0.10, 0.14], [-0.15, 0.15], [-0.20, 0.16], [-0.30, 0.17], [-0.54, 0.17]];
+  function torsoEdge(z) {
+    const T = TORSO_EDGE; if (z >= T[0][0]) return T[0][1]; if (z <= T[T.length - 1][0]) return T[T.length - 1][1];
+    for (let i = 1; i < T.length; i++) if (z >= T[i][0]) { const t = (z - T[i][0]) / (T[i - 1][0] - T[i][0]); return T[i][1] + (T[i - 1][1] - T[i][1]) * t; }
+    return T[0][1];
+  }
+
   /** แผนที่ความสูงผิวหน้า h(y,z) (ค่า x สูงสุดของจุดยอดผิวในแต่ละช่อง) ในกรอบ y∈[-ymax,ymax], z∈[zmin,zmax] */
   function heightMap(pos, o) {
     const c = o.cell, ymax = o.halfWidth + 0.05, zmin = o.endZ, zmax = o.topZ + 0.1;
@@ -43,6 +52,7 @@
     for (let k = 0; k < pos.length; k += 3) {
       const y = pos[k + 1], z = pos[k + 2];
       if (z < zmin || z > zmax || Math.abs(y) > ymax) continue;
+      if (z < -0.05 && z > -0.54 && Math.abs(y) > torsoEdge(z) + 0.02) continue;   // แขน/มือที่วางข้างตัว: ไม่คลุม
       const iy = Math.round((y + ymax) / c), iz = Math.round((z - zmin) / c), idx = iz * ny + iy;
       if (pos[k] > H[idx]) H[idx] = pos[k];
     }
@@ -108,57 +118,102 @@
     const padTopX = backX, padBottomX = backX - o.padThickness, hangX = padBottomX - o.hang;
     const raw = heightMap(pos, o);
     for (let i = 0; i < raw.H.length; i++) if (raw.H[i] === -Infinity) raw.H[i] = padTopX;   // ช่องว่าง = ระดับเบาะ
-    const sm = smoothMap(raw, padTopX + 0.01, 3, 2);    // ขึงข้ามซอก ~3 ช่อง (ราว 4 ซม.) แล้วเกลี่ย
+    const sm = smoothMap(raw, padTopX + 0.01, 4, 3);    // ขึงข้ามซอก ~5 ซม. แล้วเกลี่ย: ผ้าไม่แนบทุกส่วนโค้งของขา
     const R = o.rows, Cn = o.cols, hw = o.halfWidth;
-    const topN = Math.round(Cn * 0.62), sideN = Math.floor((Cn - topN) / 2);   // จำนวนคอลัมน์บนเตียง / ต่อข้างที่ห้อยลง
-    const total = sideN * 2 + topN, P = new Float32Array(R * total * 3);
-    const zTop = o.topZ, zEnd = o.endZ;
-    const edgeX = padTopX + 0.012;                       // ผ้าบนเบาะที่ไม่มีตัวทับ: สูงจากผิวเบาะเล็กน้อย
+    const topN = Math.round(Cn * 0.62), sideN = Math.floor((Cn - topN) / 2);
+    const total = sideN * 2 + topN, N = R * total;
+    const P = new Float32Array(N * 2 * 3), U = new Float32Array(N * 2 * 2), halfW = new Float32Array(R);
+    const zTop = o.topZ, zEnd = o.endZ, edgeX = padTopX + o.gap;
+    const topX = (y, z, free) => {                       // ความสูงผ้าบนเตียงที่ (y,z): ผิวที่เกลี่ยแล้ว + ช่องว่าง + ริ้วพับ (เป็นบวกเสมอ)
+      const base = Math.max(sample(sm, y, z) + o.gap, edgeX);
+      const slack = clamp((base - sample(raw, y, z)) * 45, 0, 1);   // ส่วนที่ขึงข้ามซอกพองและพับมากกว่า
+      return base + 0.006 * (1 + vnoise(y * 7, z * 4, o.seed + 1)) * (0.4 + 0.6 * slack)      // ผ้าพองเป็นลอนใหญ่
+        + 0.0035 * (1 + vnoise(y * 17, z * 3, o.seed)) + 0.0012 * (1 + vnoise(y * 9, z * 12, o.seed + 9)) * slack;
+    };
     for (let i = 0; i < R; i++) {
       const z = zTop + (zEnd - zTop) * i / (R - 1);
-      const tail = smooth(-1.17, zEnd, z);               // ปลายด้านเท้า: ผ้าเลยปลายเท้าแล้วลู่ลงมาที่ผิวเบาะ
-      const dz = zTop - z;                               // 0 ที่ขอบบน แล้วเป็นลบเมื่อลงไปทางเท้า
+      const tail = smooth(-1.17, zEnd, z), dz = zTop - z;
+      const m = 1 - smooth(-0.52, -0.62, z);             // 1 = ช่วงมือ/แขนวางข้างตัว: ผ้าแคบลงเหลือแค่ตัว ไม่คลุมแขน
+      const W = hw - (hw - (torsoEdge(z) + 0.028)) * m;
+      halfW[i] = W;
+      let run = 0, px = 0, py = 0;
       for (let j = 0; j < total; j++) {
         let y, x;
-        if (j >= sideN && j < sideN + topN) {            // บนเตียง: จากขอบขวา (y ลบ) ไปซ้าย
+        if (j >= sideN && j < sideN + topN) {
           const f = (j - sideN) / (topN - 1);
-          y = -hw + 2 * hw * f;
-          x = Math.max(sample(sm, y, z) + o.gap, edgeX);
-          // ริ้วพับ: คลื่นยาวตามตัว + ริ้วเล็ก; ส่วนที่ผ้าไม่แนบตัว (ขึงข้ามซอก) พับมากกว่า
-          const free = clamp((x - sample(raw, y, z)) * 60, 0, 1);
-          x += 0.0095 + 0.0035 * vnoise(y * 22, z * 6, o.seed) + 0.002 * vnoise(y * 55, z * 20, o.seed + 3) + free * 0.004 * vnoise(y * 14, z * 9, o.seed + 9);   // ริ้วเป็นบวกเสมอ (ไม่ลึกลงเข้าตัว)
-          if (tail > 0) x = x * (1 - tail) + (edgeX + 0.003) * tail;
-          x += 0.008 * (1 - smooth(0, 0.05, -dz)) * (0.6 + 0.4 * Math.sin(y * 40));   // ขอบบนม้วนพับหนาเล็กน้อย
-        } else {                                         // ห้อยลงข้างเตียง: f=1 ที่ขอบเบาะ, f=0 ที่ชายผ้า
+          y = -W + 2 * W * f; x = topX(y, z);
+          if (tail > 0) x = x * (1 - tail) + (edgeX + 0.004) * tail;
+          const roll = dz < 0.09 ? Math.sin(Math.PI * dz / 0.09) : 0;   // ขอบบนที่เอว: พับม้วนเป็นขอบหนา
+          x += 0.016 * roll * (0.75 + 0.25 * Math.sin(y * 31 + 1));
+        } else {
           const left = j >= sideN + topN, sgn = left ? 1 : -1;
-          const f = left ? 1 - (j - sideN - topN + 1) / sideN : j / sideN;
-          const hem = hangX + 0.035 * vnoise(z * 6, 2.5, o.seed + 2);   // ชายผ้าไม่เท่ากันทั้งแนว
-          x = hem + (edgeX - hem) * f;
-          const w = Math.pow(1 - f, 0.8);                                 // ร่องผ้าตก: ยิ่งต่ำยิ่งชัด ความถี่ผสมสองขนาด
-          const folds = (vnoise(z * 8, 1.5, o.seed + 5) * 0.03 + vnoise(z * 19, 4.5, o.seed + 6) * 0.012 + vnoise(z * 41, 7.5, o.seed + 8) * 0.004) * w;
-          y = sgn * (hw + 0.004 + 0.02 * (1 - f)) + sgn * folds;
-          x += 0.01 * vnoise(z * 15, f * 4, o.seed + 11) * w;
+          const f = left ? 1 - (j - sideN - topN + 1) / sideN : j / sideN;   // f=1 ที่ขอบบนตัว/เตียง, 0 ที่ชายผ้า
+          const xe = topX(sgn * W, z);
+          const kh = smooth(hw - 0.03, hw, W);                      // ห้อยลงต่ำกว่าเบาะได้เฉพาะเมื่อผ้ากว้างถึงขอบเตียง (ไม่งั้นชายผ้าจะจมเบาะ)
+          const hem = Math.min(xe, (hangX + 0.05 * vnoise(z * 6, 2.5, o.seed + 2)) * kh + (padTopX + 0.008) * (1 - kh));
+          const w = Math.pow(1 - f, 0.7), calm = (1 - m) + 0.12 * m;
+          const folds = (vnoise(z * 7, 1.5, o.seed + 5) * 0.035 + vnoise(z * 16, 4.5, o.seed + 6) * 0.016 + vnoise(z * 34, 7.5, o.seed + 8) * 0.005) * w * calm;
+          const bell = Math.sin(Math.PI * Math.min(1, (1 - f) * 1.2)) * 0.012 * calm;   // ชายผ้าพลิ้วออกด้านข้าง
+          x = hem + (xe - hem) * (1 - Math.pow(1 - f, 1.6));                         // โค้งตกแบบผ้า ไม่ใช่ผนังตรง
+          y = sgn * (W + 0.004 + 0.018 * (1 - f) * calm + bell + Math.max(0, folds + 0.03 * w * calm));   // ผ้าไม่ย้อนเข้าเตียง: ร่องผ้าเป็นการพองออกด้านนอกอย่างเดียว
+          x += 0.012 * vnoise(z * 13, f * 4, o.seed + 11) * w * calm;
           if (tail > 0) x = x * (1 - tail) + Math.min(x, edgeX) * tail;
         }
-        const idx = (i * total + j) * 3;
-        P[idx] = x; P[idx + 1] = y; P[idx + 2] = z;
+        const k = (i * total + j);
+        P[k * 3] = x; P[k * 3 + 1] = y; P[k * 3 + 2] = z;
+        if (j) run += Math.hypot(x - px, y - py); px = x; py = y;
+        U[k * 2] = run / 0.05; U[k * 2 + 1] = z / 0.05;
       }
+    }
+    // ชั้นล่างของผ้า: เลื่อนเข้าด้านในตามเส้นตั้งฉากผิว (ผ้ามีความหนา ขอบพับเห็นเป็นแท่ง ไม่ใช่กระดาษ)
+    for (let i = 0; i < R; i++) for (let j = 0; j < total; j++) {
+      const k = i * total + j, iN = Math.min(i + 1, R - 1), iP = Math.max(i - 1, 0), jN = Math.min(j + 1, total - 1), jP = Math.max(j - 1, 0);
+      const a = [P[(iN * total + j) * 3] - P[(iP * total + j) * 3], P[(iN * total + j) * 3 + 1] - P[(iP * total + j) * 3 + 1], P[(iN * total + j) * 3 + 2] - P[(iP * total + j) * 3 + 2]];
+      const b = [P[(i * total + jN) * 3] - P[(i * total + jP) * 3], P[(i * total + jN) * 3 + 1] - P[(i * total + jP) * 3 + 1], P[(i * total + jN) * 3 + 2] - P[(i * total + jP) * 3 + 2]];
+      let n = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+      const l = Math.hypot(n[0], n[1], n[2]) || 1; n = n.map(v => v / l);
+      if (j >= sideN && j < sideN + topN && n[0] < 0) n = n.map(v => -v);
+      const dz = o.topZ - P[k * 3 + 2];
+      const th = o.thick * (1 + 0.9 * (dz < 0.09 ? Math.sin(Math.PI * dz / 0.09) : 0) + 0.5 * (i > R - 8 ? 1 : 0));
+      for (let c = 0; c < 3; c++) P[(N + k) * 3 + c] = P[k * 3 + c] - n[c] * th;
+      U[(N + k) * 2] = U[k * 2]; U[(N + k) * 2 + 1] = U[k * 2 + 1];
     }
     const idxs = [];
     for (let i = 0; i < R - 1; i++) for (let j = 0; j < total - 1; j++) {
       const a = i * total + j, b = a + 1, c = a + total, d = c + 1;
-      idxs.push(a, c, b, b, c, d);
+      idxs.push(a, c, b, b, c, d);                         // ชั้นบน
+      idxs.push(N + a, N + b, N + c, N + b, N + d, N + c);  // ชั้นล่าง (หันกลับ)
     }
-    return {rows: R, cols: total, sideN, topN, positions: P, indices: Uint32Array.from(idxs), topZ: zTop, endZ: zEnd, surface: sm};
+    const strip = (t0, t1, u0, u1) => idxs.push(t0, u0, t1, t1, u0, u1);   // แถบปิดขอบระหว่างชั้นบน-ล่าง
+    for (let j = 0; j < total - 1; j++) {
+      strip(j, j + 1, N + j, N + j + 1);
+      const e = (R - 1) * total + j; strip(e + 1, e, N + e + 1, N + e);
+    }
+    for (let i = 0; i < R - 1; i++) {
+      const l = i * total, r = i * total + total - 1;
+      strip(l + total, l, N + l + total, N + l);
+      strip(r, r + total, N + r, N + r + total);
+    }
+    return {rows: R, cols: total, sideN, topN, positions: P, uvs: U, indices: Uint32Array.from(idxs), layer: N, halfW, topZ: zTop, endZ: zEnd, surface: sm};
   }
 
-  /** ผ้า THREE.Mesh (ภาพเท่านั้น ไม่ถูกยิงรังสี): mat = วัสดุที่ส่งเข้ามา (ไม่ใส่ = ผ้าฟ้าอ่อนด้าน) */
-  function mesh(THREE, data, mat) {
+  /** ผ้า THREE.Mesh (ภาพเท่านั้น ไม่ถูกยิงรังสี): mat = วัสดุ (ไม่ใส่ = ผ้าฝ้ายฟ้าอ่อนด้าน มีลายทอ), canvas = () => canvas สำหรับลายทอ */
+  function weave(THREE, canvas) {
+    if (!canvas) return null;
+    const cv = canvas(); cv.width = cv.height = 64;
+    const g = cv.getContext('2d'); g.fillStyle = '#e9f1f4'; g.fillRect(0, 0, 64, 64);
+    for (let k = 0; k < 64; k += 4) { g.fillStyle = 'rgba(80,120,140,0.10)'; g.fillRect(k, 0, 2, 64); g.fillRect(0, k, 64, 2); }
+    const tex = new THREE.CanvasTexture(cv); tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    return tex;
+  }
+  function mesh(THREE, data, mat, canvas) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(data.positions, 3));
+    if (data.uvs) g.setAttribute('uv', new THREE.BufferAttribute(data.uvs, 2));
     g.setIndex(new THREE.BufferAttribute(data.indices, 1));
     g.computeVertexNormals();
-    const m = mat || new THREE.MeshPhongMaterial({color: 0x8fc3d6, shininess: 4, specular: 0x222222, side: THREE.DoubleSide});
+    const map = weave(THREE, canvas);
+    const m = mat || new THREE.MeshPhongMaterial({color: map ? 0xffffff : 0xb9d6e2, map: map || null, shininess: 5, specular: 0x1c1c1c, side: THREE.DoubleSide});
     const me = new THREE.Mesh(g, m);
     me.name = 'patient-drape';
     me.raycast = function () {};                         // ไม่ให้เมาส์/รังสีจับผ้า

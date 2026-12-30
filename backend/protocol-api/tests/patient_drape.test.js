@@ -15,17 +15,18 @@ const D = PatientDrape.build(skin, {backX: man.landmarks.backX});
 const P = D.positions;
 
 test('ตาข่ายผ้าครบและไม่มีค่า NaN/Infinity', () => {
-  assert.equal(P.length, D.rows * D.cols * 3);
-  assert.equal(D.indices.length, (D.rows - 1) * (D.cols - 1) * 6);
+  assert.equal(D.layer, D.rows * D.cols);
+  assert.equal(P.length, 2 * D.layer * 3);   // ชั้นบน + ชั้นล่าง (ผ้ามีความหนา)
+  assert.equal(D.uvs.length, 2 * D.layer * 2);
   for (const v of P) assert.ok(Number.isFinite(v));
-  for (const i of D.indices) assert.ok(i < D.rows * D.cols);
+  for (const i of D.indices) assert.ok(i < 2 * D.layer);
 });
 
 test('ขอบบนที่เอวต่ำกว่าช่องซี่โครงที่เจาะได้ทุกจุด (ไม่บังจุดเจาะ)', () => {
   let zmax = -Infinity;
   for (let k = 2; k < P.length; k += 3) zmax = Math.max(zmax, P[k]);
-  assert.ok(zmax <= PatientDrape.DEFAULTS.topZ + 1e-6);
-  // ซี่โครงซี่ที่ 6 (ribBot) ด้านหน้า: z = ribZ0(5) - ribDrop(5) ต้องสูงกว่าขอบผ้าอย่างน้อย 10 ซม.
+  assert.ok(zmax <= PatientDrape.DEFAULTS.topZ + 0.012);
+    // ซี่โครงซี่ที่ 6 (ribBot) ด้านหน้า: z = ribZ0(5) - ribDrop(5) ต้องสูงกว่าขอบผ้าอย่างน้อย 10 ซม.
   const rib6Front = (0.278 - 0.023 * 5) - (0.02 + 0.011 * 5);
   assert.ok(rib6Front - zmax > 0.10, 'ขอบผ้า ' + zmax + ' ใกล้ซี่โครง ' + rib6Front);
   // ขอบล่างผ้าถึงเลยปลายเท้า
@@ -34,18 +35,40 @@ test('ขอบบนที่เอวต่ำกว่าช่องซี�
   assert.ok(zmin <= man.env.footZ - 0.1);
 });
 
-test('ผ้าอยู่เหนือผิวหุ่นทุกจุดตั้งแต่เอวลงไป (ไม่ทะลุเข้าตัว)', () => {
-  const top = (i, j) => { const k = (i * D.cols + D.sideN + j) * 3; return [P[k], P[k + 1], P[k + 2]]; };
-  const hw = PatientDrape.DEFAULTS.halfWidth, span = D.endZ - D.topZ;
-  let n = 0, pierce = 0;
+test('ผ้าทั้งสองชั้นอยู่เหนือผิวหุ่นตั้งแต่เอวลงไป (ไม่ทะลุเข้าตัว) และหนาไม่ใช่กระดาษ', () => {
+  const span = D.endZ - D.topZ;
+  let n = 0, pierce = 0, thin = 0, cells = 0;
   for (let k = 0; k < skin.length; k += 3) {
     const x = skin[k], y = skin[k + 1], z = skin[k + 2];
-    if (z > D.topZ - 0.02 || z < D.endZ || Math.abs(y) > hw) continue;
-    const i = Math.round((z - D.topZ) / span * (D.rows - 1)), j = Math.round((y + hw) / (2 * hw) * (D.topN - 1));
-    n++; if (top(i, j)[0] < x - 0.0005) pierce++;
+    if (z > D.topZ - 0.02 || z < D.endZ) continue;
+    const i = Math.round((z - D.topZ) / span * (D.rows - 1)), W = D.halfW[i];
+    if (Math.abs(y) > W - 0.01) continue;
+    const j = Math.round((y + W) / (2 * W) * (D.topN - 1)), idx = i * D.cols + D.sideN + j;
+    n++;
+    if (P[idx * 3] < x - 0.0005 || P[(D.layer + idx) * 3] < x - 0.0005) pierce++;
   }
-  assert.ok(n > 5000);
+  for (let idx = 0; idx < D.layer; idx++) { cells++; if (Math.hypot(P[idx * 3] - P[(D.layer + idx) * 3], P[idx * 3 + 1] - P[(D.layer + idx) * 3 + 1], P[idx * 3 + 2] - P[(D.layer + idx) * 3 + 2]) < 0.006) thin++; }
+  assert.ok(n > 3000);
   assert.equal(pierce, 0, 'ผิวหุ่นทะลุผ้า ' + pierce + ' จุด');
+  assert.equal(thin, 0, 'ผ้าบางกว่า 6 มม. ' + thin + '/' + cells + ' จุด');
+});
+
+test('ไม่คลุมมือ/แขนที่วางข้างตัว: ผ้าแคบกว่าขอบด้านในของแขนช่วงสะโพก และกว้างเต็มเตียงเมื่อพ้นมือ', () => {
+  // ขอบด้านในของแขนตามผิวหุ่น (|y| ต่ำสุดของจุดยอดที่อยู่นอกลำตัว) ที่ z ช่วง -0.12..-0.45
+  const armInner = z => {
+    let best = Infinity;
+    for (let k = 0; k < skin.length; k += 3) if (Math.abs(skin[k + 2] - z) < 0.008) {
+      const y = Math.abs(skin[k + 1]); if (y > 0.175 && y < best) best = y;
+    }
+    return best;
+  };
+  for (const z of [-0.15, -0.25, -0.35]) {
+    const i = Math.round((z - D.topZ) / (D.endZ - D.topZ) * (D.rows - 1)), a = armInner(z);
+    assert.ok(Number.isFinite(a));
+    assert.ok(D.halfW[i] < a - 0.005, 'z=' + z + ' ผ้ากว้าง ' + D.halfW[i] + ' แต่แขนเริ่มที่ ' + a);
+  }
+  const last = D.halfW[D.rows - 1];
+  assert.ok(last > 0.3, 'ช่วงขา/เท้าผ้าต้องกว้างเต็มเตียง');
 });
 
 test('ผ้าไม่ทะลุเบาะเตียง: ส่วนบนเตียงสูงกว่าผิวเบาะ ส่วนที่ห้อยอยู่นอกขอบเตียง', () => {
@@ -53,7 +76,7 @@ test('ผ้าไม่ทะลุเบาะเตียง: ส่วนบ
   for (let i = 0; i < D.rows; i++) for (let j = 0; j < D.cols; j++) {
     const k = (i * D.cols + j) * 3, x = P[k], y = P[k + 1];
     if (j >= D.sideN && j < D.sideN + D.topN) assert.ok(x > backX, 'ผ้าบนเตียงต่ำกว่าผิวเบาะ');
-    else if (x < backX) assert.ok(Math.abs(y) > hw, 'ผ้าที่ต่ำกว่าเบาะต้องอยู่นอกขอบเตียง');
+    else if (x < backX - 0.001) assert.ok(Math.abs(y) > hw, 'ผ้าที่ต่ำกว่าเบาะต้องอยู่นอกขอบเตียง ' + y);
   }
 });
 
@@ -62,7 +85,7 @@ test('ผลลัพธ์ซ้ำได้เสมอ (ไม่ใช้ส
   assert.deepEqual(Array.from(D2.positions.slice(0, 300)), Array.from(P.slice(0, 300)));
   const THREE = {
     BufferGeometry: class { setAttribute() {} setIndex() {} computeVertexNormals() {} },
-    BufferAttribute: class {}, MeshPhongMaterial: class { constructor(o) { Object.assign(this, o); } }, DoubleSide: 2,
+    BufferAttribute: class {}, CanvasTexture: class {}, RepeatWrapping: 1000, MeshPhongMaterial: class { constructor(o) { Object.assign(this, o); } }, DoubleSide: 2,
     Mesh: class { constructor(g, m) { this.geometry = g; this.material = m; } },
   };
   const me = PatientDrape.mesh(THREE, D);
