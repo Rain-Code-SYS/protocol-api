@@ -200,3 +200,8 @@ test('index.html โหลด skin_window.js ก่อนใช้งาน แ�
   assert.ok(html.indexOf('/static/skin_window.js') < html.indexOf('function simAttachAnatomy'));
   assert.ok(!/kind: 'drape'/.test(fs.readFileSync(path.join(__dirname, '..', 'static', 'procedure_room.js'), 'utf8')));
 });
+test('index.html โหลด patient_drape.js ก่อนใช้ และผ้าคลุมไม่อยู่ในกลุ่มที่ใช้ยิงรังสี (G.pick/G.ribs)', () => {
+  assert.ok(html.includes('<script src="/static/patient_drape.js"></script>'));
+  assert.ok(html.indexOf('/static/patient_drape.js') < html.indexOf('function simAttachAnatomy'));
+  assert.ok(/G\.drape\.visible = simLayers\.skin/.test(html));
+});

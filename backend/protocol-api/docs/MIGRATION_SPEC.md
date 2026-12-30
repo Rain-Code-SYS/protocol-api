@@ -202,3 +202,10 @@ Firmware `PULLEY_DIAMETER_MM` in needle_haptic.h must be changed to 19.1f togeth
 
 - The skin mesh of the BodyParts3D model had the male genitalia (protrusion up to ~50 mm over the surrounding surface at x 0.065-0.105 m, z -0.43..-0.29 m, |y| < 0.034 m). `tools/smooth_crotch.py` removes it: the target surface is built from the surrounding front skin (Laplace fill inside the box, so it joins the edge continuously) plus a 4 mm gentle mound; vertices of the skin mesh inside the window are moved onto it (all other meshes keep identical bytes; same vertex/face counts). Run `python tools/smooth_crotch.py` (needs numpy + scipy); `--check` reports whether a protrusion is left; `--preview DIR` writes before/after images (needs matplotlib). Re-run it after any regeneration with tools/build_anatomy.py.
 - The window also covers the inguinal creases (the diagonal folds above the mound, |y| < 0.075 m, z -0.42..-0.27 m): the whole box is rebuilt from the surrounding skin, so the lower abdomen/groin reads as one smooth surface. Small residual artefacts remain only at the very top of the thigh gap (z about -0.41..-0.43 m, |y| about 0.04 m). Chest sites are unaffected (window is z < -0.245 m).
+
+## 21. ผ้าคลุมผู้ป่วยตั้งแต่เอวลงไป (static/patient_drape.js)
+- เหตุผล: เว็บใช้แสดงโชว์ต่อสาธารณะ (มีเด็กชม) จึงคลุมร่างกายส่วนล่างด้วยผ้าปูผืนเดียวแบบโรงพยาบาล
+- สร้างจากจุดยอดผิวหุ่นจริง: แผนที่ความสูงผิวหน้า → ขึงข้ามซอก (max-filter) → เกลี่ย → +ช่องว่าง 4 มม. + ริ้วพับเชิงกำหนด (ไม่สุ่ม) ห้อยลงข้างเตียง 24 ซม. ชายผ้าไม่เท่ากัน ปลายผ้าเลยปลายเท้า ขอบบนที่เอว (z = -0.08) ม้วนพับ
+- ขอบบนต่ำกว่าซี่โครงซี่ที่ 6 ด้านหน้า (z ≈ +0.09) กว่า 10 ซม. จึงไม่บังจุดเจาะ; ผ้าเป็นภาพอย่างเดียว (raycast ปิด, ไม่อยู่ใน G.pick/G.ribs) ไม่กระทบการชนผิว/กระดูก/ปอด
+- แสดง/ซ่อนตามเลเยอร์ Skin; ทดสอบ: tests/patient_drape.test.js (ไม่ทะลุผิว/เบาะ, ขอบบน, ค่าไม่เพี้ยน)
+- ยังไม่ได้ดูในเบราว์เซอร์จริง (ตรวจจากข้อมูลเมชและภาพเรนเดอร์จำลองเท่านั้น)

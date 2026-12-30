@@ -592,6 +592,7 @@ td.empty{text-align:center;color:var(--muted);padding:28px 12px;white-space:norm
 <script src="/static/anatomy.js"></script>
 <script src="/static/procedure_room.js"></script>
 <script src="/static/skin_window.js"></script>
+<script src="/static/patient_drape.js"></script>
 <script src="/static/sim_logic.js"></script>
 <script>
 // Trig Protocol (1): INT, bit layout 0b AA DD C MM  (Age | Difficulty | Case | Mode)
@@ -1528,7 +1529,7 @@ function simAttachAnatomy(A){   // สลับลำตัว/กระดู�
     heart: mat(0xb5384a, 0.95, {shininess: 40}), vessel: mat(0x9c3b5a, 1), liver: mat(0x8a4b38, 0.9), stomach: mat(0xd9a5a5, 0.85),
     diaphragm: mat(0xc98f86, 0.45, {depthWrite: false}), airway: new THREE.MeshPhongMaterial({color: 0xcdbba0}), esoph: mat(0xc79a73, 1),
     default: mat(0xcccccc, 1)});
-  [G.skin, G.body, G.ribs, G.zone, G.lungs].forEach(o => P.remove(o));
+  [G.skin, G.body, G.ribs, G.zone, G.lungs, G.drape].forEach(o => o && P.remove(o));
   G.skin = built.skin; G.body = new THREE.Group(); G.ribs = built.bones;
   G.lungs = new THREE.Group(); G.lungsDyn = new THREE.Group(); G.lungs.add(built.organs); G.lungs.add(G.lungsDyn);
   G.pick = A.buildPick(THREE);
@@ -1544,6 +1545,14 @@ function simAttachAnatomy(A){   // สลับลำตัว/กระดู�
     [G.target, zone].forEach(o => o.traverse(c => { c.renderOrder = 10; if (c.material) c.material.transparent = true; }));
   }
   [G.skin, G.body, G.ribs, G.zone, G.lungs, G.pick].forEach(o => P.add(o));
+  if (G.drape) { G.drape.geometry.dispose(); G.drape.material.dispose(); G.drape = null; }
+  if (typeof PatientDrape !== 'undefined') {   // ผ้าคลุมตั้งแต่เอวลงไป (ภาพอย่างเดียว ไม่ถูกยิงรังสี/ชนเข็ม) สร้างจากผิวหุ่นจริง
+    try {
+      const sk = A.manifest.meshes.find(m => m.group === 'skin');
+      G.drape = PatientDrape.mesh(THREE, PatientDrape.build(A.meshData(sk).positions, {backX: A.landmarks.backX}));
+      P.add(G.drape);
+    } catch (e) { console.warn('[Sim] สร้างผ้าคลุมไม่ได้:', e); }
+  }
   G.bed.position.z = A.landmarks.backX - 0.01;   // เตียงรับหลังทรวงอกจริง
   ANAT = A; G.lungMm = -1;   // -1 = บังคับสร้างปอดใหม่ในเฟรมถัดไป
   simBuildRoom();   // สร้างห้องใหม่ให้ผิวเบาะตรงหลังผู้ป่วยจริง
@@ -2055,7 +2064,7 @@ function simRender(){
   if (G.w !== w || G.h !== h) { G.renderer.setSize(w, h, false); G.camera.aspect = w / h; G.camera.updateProjectionMatrix(); G.w = w; G.h = h; }
   const cs = simRun.case, recL = cs && cs.side === 'L' ? cs.recedeMm : 0, recR = cs && cs.side === 'R' ? cs.recedeMm : 0;
   if (Math.abs(G.lungMm - recL) > 0.05 || Math.abs((G.lungMmR === undefined ? G.lungMm : G.lungMmR) - recR) > 0.05) simBuildLungs(recL, recR);   // ปอดข้างที่แฟบถอยลึกตามเคส
-  G.skin.visible = G.body.visible = simLayers.skin; G.ribs.visible = simLayers.ribs; G.lungs.visible = simLayers.lungs; G.zone.visible = simZone;
+  G.skin.visible = G.body.visible = simLayers.skin; if (G.drape) G.drape.visible = simLayers.skin; G.ribs.visible = simLayers.ribs; G.lungs.visible = simLayers.lungs; G.zone.visible = simZone;
   const V = a => new THREE.Vector3(a[0], a[1], a[2]), T = simTarget, aligned = d && d.tilt <= SIM.tol;
   G.target.position.copy(V(T.S)); G.target.quaternion.setFromUnitVectors(V([0, 0, 1]), V(T.N));   // วง + เส้นประแนวตั้งฉากที่จุดเจาะ
   const reveal = !simBlind() || simRun.done;   // Blind: ไม่บอกผลด้วยสีระหว่างทำ
