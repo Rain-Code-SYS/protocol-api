@@ -104,12 +104,17 @@
       for (let z = 0; z < nz; z++) for (let y = 0; y < ny; y++) { const i = z * ny + y; relax(z, y, i, -1, 0, cs); relax(z, y, i, 0, -1, cs); relax(z, y, i, -1, -1, dg); relax(z, y, i, -1, 1, dg); }
       for (let z = nz - 1; z >= 0; z--) for (let y = ny - 1; y >= 0; y--) { const i = z * ny + y; relax(z, y, i, 1, 0, cs); relax(z, y, i, 0, 1, cs); relax(z, y, i, 1, 1, dg); relax(z, y, i, 1, -1, dg); }
     }
-    const cap = () => { for (let i = 0; i < H.length; i++) if (m.arm[i] !== Infinity) H[i] = Math.min(H[i], m.arm[i] - 0.045); };   // ผ้าอยู่ใต้แขนเสมอ ไม่ทะลุ/ไม่คลุมแขน
+    const cap = () => { for (let i = 0; i < H.length; i++) if (m.arm[i] !== Infinity) H[i] = Math.min(H[i], m.arm[i] - 0.085); };   // ผ้าอยู่ใต้แขนเสมอ ไม่ทะลุ/ไม่คลุมแขน
     cap();
-    for (let k = 0; k < blur; k++) H = pass(H, 1, AVG);
+    // ผ้าจริงเรียบกว่าผิวหุ่นมาก: เกลี่ยแรง ๆ ให้เป็นผืนนุ่ม แล้วยกกลับเฉพาะเท่าที่จำเป็นให้พ้นผิวจริง (ยกด้วยพื้นผิว "ส่วนขาด" ที่เกลี่ยแล้ว ไม่ใช่ตามยอดแหลมทีละช่อง)
+    const target = Float32Array.from(H);
+    let B = H; for (let k = 0; k < blur; k++) B = pass(B, 3, AVG);
+    const rawF = Float32Array.from(m.H, (v, i) => (v === -Infinity || m.zone[i] ? -Infinity : v));
+    const deficit = new Float32Array(H.length); for (let i = 0; i < H.length; i++) deficit[i] = Math.max(0, rawF[i] - B[i]);
+    const D = pass(pass(deficit, 3, MAX), 3, AVG);        // เฉลี่ยรัศมีเท่ากับตัวขยาย ⇒ ไม่ต่ำกว่าส่วนขาดจริง
+    H = Float32Array.from(B, (v, i) => v + D[i]);
+    void target;
     cap();
-    const near = pass(Float32Array.from(m.H, v => (v === -Infinity ? floorX : v)), 1, MAX);   // การเกลี่ยทำยอดผิวต่ำลง: ห้ามต่ำกว่าผิวจริงในช่องข้างเคียง
-    for (let i = 0; i < H.length; i++) if (m.arm[i] === Infinity) H[i] = Math.max(H[i], near[i]);
     return Object.assign({}, m, {H});
   }
 
@@ -130,7 +135,7 @@
     const padTopX = backX, padBottomX = backX - o.padThickness, hangX = padBottomX - o.hang;
     const raw = heightMap(pos, o);
     for (let i = 0; i < raw.H.length; i++) if (raw.H[i] === -Infinity) raw.H[i] = padTopX;   // ช่องว่าง = ระดับเบาะ
-    const sm = smoothMap(raw, padTopX + 0.01, 0, 2, o.slope);    // ขึงข้ามซอก ~5 ซม. แล้วเกลี่ย: ผ้าไม่แนบทุกส่วนโค้งของขา
+    const sm = smoothMap(raw, padTopX + 0.01, 0, 3, o.slope);    // ขึงข้ามซอก ~5 ซม. แล้วเกลี่ย: ผ้าไม่แนบทุกส่วนโค้งของขา
     const R = o.rows, Cn = o.cols, hw = o.halfWidth;
     const topN = Math.round(Cn * 0.62), sideN = Math.floor((Cn - topN) / 2);
     const total = sideN * 2 + topN, N = R * total;
@@ -138,9 +143,9 @@
     const zTop = o.topZ, zEnd = o.endZ, edgeX = padTopX + o.gap;
     const topX = (y, z, free) => {                       // ความสูงผ้าบนเตียงที่ (y,z): ผิวที่เกลี่ยแล้ว + ช่องว่าง + ริ้วพับ (เป็นบวกเสมอ)
       const base = Math.max(sample(sm, y, z) + o.gap, edgeX);
-      const slack = clamp((base - sample(raw, y, z)) * 45, 0, 1);   // ส่วนที่ขึงข้ามซอกพองและพับมากกว่า
-      return base + 0.003 * (1 + vnoise(y * 7, z * 4, o.seed + 1)) * slack      // ผ้าพองเป็นลอนใหญ่
-        + 0.0012 * (1 + vnoise(y * 17, z * 3, o.seed)) + 0.0028 * Math.pow(1 - Math.abs(vnoise(y * 26 + 3 * vnoise(z * 5, y * 4, o.seed + 4), z * 4, o.seed + 14)), 3) * (0.3 + slack)   // รอยย่นเป็นสันยาวตามตัว + 0.0012 * (1 + vnoise(y * 9, z * 12, o.seed + 9)) * slack;
+      const slack = 0.6;   // ความนุ่มของผ้าคงที่ (ไม่ผูกกับยอดแหลมของผิวหุ่นเพื่อไม่ให้เป็นปื้น ๆ)
+      return base + 0.0035 * (1 + vnoise(y * 5, z * 3, o.seed + 1)) * (0.5 + 0.5 * slack)       // ลอนผ้าใหญ่นุ่ม ๆ
+        + 0.0018 * (1 + vnoise(y * 11, z * 2.2, o.seed + 14)) * (0.3 + slack);                    // รอยย่นยาวตามตัวเบา ๆ
     };
     for (let i = 0; i < R; i++) {
       const z = zTop + (zEnd - zTop) * i / (R - 1);
@@ -156,7 +161,7 @@
           if (tail > 0) x = x * (1 - tail) + (edgeX + 0.004) * tail;
           const roll = dz < 0.09 ? Math.sin(Math.PI * dz / 0.09) : 0;   // ขอบบนที่เอว: พับม้วนเป็นขอบหนา
           x += 0.005 * roll * (0.75 + 0.25 * Math.sin(y * 31 + 1));
-          shade = 0.80 + 0.20 * smooth(0, 0.035, x - Math.max(sample(raw, y, z), padTopX));   // ผ้าที่แนบผิวเข้มกว่าเล็กน้อย (เงาสัมผัส) ส่วนที่ขึงลอยสว่างกว่า
+          shade = 0.86 + 0.14 * smooth(0.0, 0.18, x - padTopX);   // ผ้าที่แนบผิวเข้มกว่าเล็กน้อย (เงาสัมผัส) ส่วนที่ขึงลอยสว่างกว่า
         } else {
           const left = j >= sideN + topN, sgn = left ? 1 : -1;
           const f = left ? 1 - (j - sideN - topN + 1) / sideN : j / sideN;   // f=1 ที่ขอบบนตัว/เตียง, 0 ที่ชายผ้า
