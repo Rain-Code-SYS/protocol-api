@@ -104,7 +104,9 @@
       for (let z = 0; z < nz; z++) for (let y = 0; y < ny; y++) { const i = z * ny + y; relax(z, y, i, -1, 0, cs); relax(z, y, i, 0, -1, cs); relax(z, y, i, -1, -1, dg); relax(z, y, i, -1, 1, dg); }
       for (let z = nz - 1; z >= 0; z--) for (let y = ny - 1; y >= 0; y--) { const i = z * ny + y; relax(z, y, i, 1, 0, cs); relax(z, y, i, 0, 1, cs); relax(z, y, i, 1, 1, dg); relax(z, y, i, 1, -1, dg); }
     }
-    const cap = () => { for (let i = 0; i < H.length; i++) if (m.arm[i] !== Infinity) H[i] = Math.min(H[i], m.arm[i] - 0.085); };   // ผ้าอยู่ใต้แขนเสมอ ไม่ทะลุ/ไม่คลุมแขน
+    const MIN = {init: Infinity, step: (a, v) => Math.min(a, v), done: a => a};
+    const armD = pass(m.arm, 2, MIN);        // รอยเท้าแขนต่อเนื่อง (จุดยอดแขนห่าง ๆ ไม่ทำให้เป็นฟันหวี)
+    const cap = () => { for (let i = 0; i < H.length; i++) if (m.zone[i] && armD[i] !== Infinity) H[i] = Math.min(H[i], armD[i] - 0.085); };   // ผ้าอยู่ใต้แขนเสมอ ไม่ทะลุ/ไม่คลุมแขน
     cap();
     // ผ้าจริงเรียบกว่าผิวหุ่นมาก: เกลี่ยแรง ๆ ให้เป็นผืนนุ่ม แล้วยกกลับเฉพาะเท่าที่จำเป็นให้พ้นผิวจริง (ยกด้วยพื้นผิว "ส่วนขาด" ที่เกลี่ยแล้ว ไม่ใช่ตามยอดแหลมทีละช่อง)
     const target = Float32Array.from(H);
