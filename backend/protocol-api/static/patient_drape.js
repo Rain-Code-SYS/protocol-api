@@ -19,8 +19,8 @@
     halfWidth: 0.31,      // ครึ่งความกว้างเบาะเตียง
     padThickness: 0.09,
     hang: 0.24,           // ผ้าห้อยลงข้างเตียงต่ำกว่าผิวเบาะเท่าใด
-    gap: 0.012,           // ผ้าลอยพ้นผิวหนังเท่านี้ (ผ้าหนา ~8 มม. ชั้นล่างยังพ้นผิวอีก 4 มม.)
-    thick: 0.008,         // ความหนาผ้า (ชั้นบน-ล่าง) หนาขึ้นที่ขอบพับ
+    gap: 0.008,           // ผ้าลอยพ้นผิวหนังเท่านี้ (ผ้าหนา ~8 มม. ชั้นล่างยังพ้นผิวอีก 4 มม.)
+    thick: 0.006,         // ความหนาผ้า (ชั้นบน-ล่าง) หนาขึ้นที่ขอบพับ
     cell: 0.012,          // ขนาดช่องแผนที่ความสูง
     cols: 120, rows: 150, // ความละเอียดตาข่ายผ้า (ข้ามตัว x ตามความยาว)
     seed: 7,
@@ -118,7 +118,7 @@
     const padTopX = backX, padBottomX = backX - o.padThickness, hangX = padBottomX - o.hang;
     const raw = heightMap(pos, o);
     for (let i = 0; i < raw.H.length; i++) if (raw.H[i] === -Infinity) raw.H[i] = padTopX;   // ช่องว่าง = ระดับเบาะ
-    const sm = smoothMap(raw, padTopX + 0.01, 4, 3);    // ขึงข้ามซอก ~5 ซม. แล้วเกลี่ย: ผ้าไม่แนบทุกส่วนโค้งของขา
+    const sm = smoothMap(raw, padTopX + 0.01, 3, 2);    // ขึงข้ามซอก ~5 ซม. แล้วเกลี่ย: ผ้าไม่แนบทุกส่วนโค้งของขา
     const R = o.rows, Cn = o.cols, hw = o.halfWidth;
     const topN = Math.round(Cn * 0.62), sideN = Math.floor((Cn - topN) / 2);
     const total = sideN * 2 + topN, N = R * total;
@@ -127,8 +127,8 @@
     const topX = (y, z, free) => {                       // ความสูงผ้าบนเตียงที่ (y,z): ผิวที่เกลี่ยแล้ว + ช่องว่าง + ริ้วพับ (เป็นบวกเสมอ)
       const base = Math.max(sample(sm, y, z) + o.gap, edgeX);
       const slack = clamp((base - sample(raw, y, z)) * 45, 0, 1);   // ส่วนที่ขึงข้ามซอกพองและพับมากกว่า
-      return base + 0.006 * (1 + vnoise(y * 7, z * 4, o.seed + 1)) * (0.4 + 0.6 * slack)      // ผ้าพองเป็นลอนใหญ่
-        + 0.0035 * (1 + vnoise(y * 17, z * 3, o.seed)) + 0.0012 * (1 + vnoise(y * 9, z * 12, o.seed + 9)) * slack;
+      return base + 0.003 * (1 + vnoise(y * 7, z * 4, o.seed + 1)) * slack      // ผ้าพองเป็นลอนใหญ่
+        + 0.0015 * (1 + vnoise(y * 17, z * 3, o.seed)) + 0.0012 * (1 + vnoise(y * 9, z * 12, o.seed + 9)) * slack;
     };
     for (let i = 0; i < R; i++) {
       const z = zTop + (zEnd - zTop) * i / (R - 1);
@@ -144,7 +144,7 @@
           y = -W + 2 * W * f; x = topX(y, z);
           if (tail > 0) x = x * (1 - tail) + (edgeX + 0.004) * tail;
           const roll = dz < 0.09 ? Math.sin(Math.PI * dz / 0.09) : 0;   // ขอบบนที่เอว: พับม้วนเป็นขอบหนา
-          x += 0.016 * roll * (0.75 + 0.25 * Math.sin(y * 31 + 1));
+          x += 0.008 * roll * (0.75 + 0.25 * Math.sin(y * 31 + 1));
         } else {
           const left = j >= sideN + topN, sgn = left ? 1 : -1;
           const f = left ? 1 - (j - sideN - topN + 1) / sideN : j / sideN;   // f=1 ที่ขอบบนตัว/เตียง, 0 ที่ชายผ้า
@@ -174,7 +174,7 @@
       const l = Math.hypot(n[0], n[1], n[2]) || 1; n = n.map(v => v / l);
       if (j >= sideN && j < sideN + topN && n[0] < 0) n = n.map(v => -v);
       const dz = o.topZ - P[k * 3 + 2];
-      const th = o.thick * (1 + 0.9 * (dz < 0.09 ? Math.sin(Math.PI * dz / 0.09) : 0) + 0.5 * (i > R - 8 ? 1 : 0));
+      const th = o.thick * (1 + 0.7 * (dz < 0.09 ? Math.sin(Math.PI * dz / 0.09) : 0) + 0.5 * (i > R - 8 ? 1 : 0));
       for (let c = 0; c < 3; c++) P[(N + k) * 3 + c] = P[k * 3 + c] - n[c] * th;
       U[(N + k) * 2] = U[k * 2]; U[(N + k) * 2 + 1] = U[k * 2 + 1];
     }
