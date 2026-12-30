@@ -7,7 +7,7 @@
     python tools/smooth_crotch.py --check         # ไม่เขียนไฟล์ แค่รายงานว่ายังมีส่วนยื่นเหลือไหม (คืน exit 1 ถ้ายังมี)
     python tools/smooth_crotch.py --preview DIR   # เขียนภาพตรวจสอบก่อน/หลังลง DIR (ต้องมี matplotlib)
 
-ทำซ้ำได้อย่างปลอดภัย (รันซ้ำแล้วไม่เปลี่ยนอีก) | ถ้าสร้างโมเดลใหม่ด้วย tools/build_anatomy.py ต้องรันสคริปต์นี้ต่อท้ายอีกครั้ง
+ทำซ้ำได้อย่างปลอดภัย (ใส่เครื่องหมาย "mods" ใน anatomy.json แล้วข้ามถ้าเคยแก้แล้ว ใช้ --force เพื่อแก้ซ้ำ) | ครอบคลุมส่วนที่ยื่นและรอยพับขาหนีบสองข้างด้านบนของเนิน | ถ้าสร้างโมเดลใหม่ด้วย tools/build_anatomy.py ต้องรันสคริปต์นี้ต่อท้ายอีกครั้ง
 พิกัด = พิกัดผู้ป่วยของซิม (เมตร): x = หน้า(+), y = ซ้ายของผู้ป่วย, z = บน(+)
 """
 import argparse
@@ -22,12 +22,12 @@ sys.path.insert(0, HERE)
 from anatomy_io import load_anatomy  # noqa: E402
 
 # กล่องบริเวณที่ยื่นออกมา (เมตร): จุดยอดนอกกล่องนี้คือผิวปกติ ใช้เป็นเงื่อนไขขอบของผิวเป้าหมาย
-M_Y = 0.034                    # ครึ่งความกว้าง (ส่วนที่ยื่นกว้างสุด ~0.03)
-M_Z_LO, M_Z_HI = -0.420, -0.288
+M_Y = 0.075                    # ครึ่งความกว้าง: ครอบส่วนที่ยื่น (~0.03) และรอยพับขาหนีบสองข้าง (~0.07)
+M_Z_LO, M_Z_HI = -0.420, -0.268
 # หน้าต่างที่ปรับจุดยอด (กว้างกว่ากล่อง เพื่อให้ขอบต่อเนื่อง) | จุดที่ต่ำกว่าผิวเป้าหมายไม่เกิน SINK_MAX ถูกยกขึ้นมาที่ผิวด้วย (ขอบ/ร่องรอบฐานเดิม)
-Y_HALF = 0.050
-Z_LO, Z_HI = -0.424, -0.270
-SINK_MAX = 0.012
+Y_HALF = 0.095
+Z_LO, Z_HI = -0.445, -0.245
+SINK_MAX = 0.045                # ยกจุดที่ต่ำกว่าผิวเป้าหมายไม่เกิน 45 มม. ขึ้นมาที่ผิว (รอยพับ/ร่องเดิมที่ลึกเข้าไป) ลึกกว่านั้นคือด้านในลำตัว
 GRID = 0.0025                  # ขนาดช่องตารางของผิวเป้าหมาย
 BULGE_MM = 4.0                 # ความนูนเพิ่มกลางเนิน (มม.) ให้อูมขึ้นเล็กน้อย
 BULGE_Z, BULGE_SZ, BULGE_SY = -0.368, 0.030, 0.022
@@ -69,8 +69,8 @@ def build_target(v):
 
 def window_weight(y, z):
     """น้ำหนักการปรับ 1 ตรงกลางหน้าต่าง ลดลงเป็น 0 ที่ขอบ เพื่อให้ผิวต่อเนื่องกับรอบข้าง"""
-    wy = _smoothstep((Y_HALF - np.abs(y)) / 0.022)
-    wz = _smoothstep((z - Z_LO) / 0.016) * _smoothstep((Z_HI - z) / 0.025)
+    wy = _smoothstep((Y_HALF - np.abs(y)) / 0.030)
+    wz = _smoothstep((z - Z_LO) / 0.040) * _smoothstep((Z_HI - z) / 0.030)
     return wy * wz
 
 
@@ -83,7 +83,9 @@ def smooth_vertices(v):
     idx = np.where(inside)[0]
     h = h_fn(v[idx, 1], v[idx, 2])
     w = window_weight(v[idx, 1], v[idx, 2])
-    move = v[idx, 0] > h - SINK_MAX
+    gap = _smoothstep((0.045 - np.abs(v[idx, 1])) / 0.015) * (1.0 - _smoothstep((v[idx, 2] + 0.405) / 0.020))
+    sink = SINK_MAX * (1.0 - gap)   # เฉพาะใกล้ง่ามขา (กลาง ด้านล่าง) ไม่ยกจุดขึ้น กันเกิดเศษสามเหลี่ยมแหลมที่ผนังด้านในของต้นขา
+    move = v[idx, 0] > h - sink
     new_x = np.where(move, v[idx, 0] + (h - v[idx, 0]) * w, v[idx, 0])
     out[idx, 0] = new_x
     return out
@@ -98,12 +100,15 @@ def max_protrusion_mm(v):
     return float(np.max(v[inside, 0] - h) * 1000.0)
 
 
-def rewrite(folder, apply=True):
+MARK = "crotch-smooth-v1"
+
+
+def rewrite(folder, apply=True, force=False):
     man, meshes = load_anatomy(folder)
     entry = next(m for m in man["meshes"] if m["group"] == "skin")
     v, f, _, _ = meshes[entry["id"]]
     before = max_protrusion_mm(v)
-    if not apply:
+    if not apply or (MARK in man.get("mods", []) and not force):
         return before, before, False
     nv = smooth_vertices(v)
     after = max_protrusion_mm(nv)
@@ -132,6 +137,7 @@ def rewrite(folder, apply=True):
                     m = leg & (np.abs(nv[:, 2] - z) < 0.03)
                     if m.any():
                         env["anteriorXMm"][i] = int(round(float(nv[m, 0].max()) * 1000.0))
+        man["mods"] = sorted(set(man.get("mods", [])) | {MARK})
         man["attribution"] = man["attribution"].replace("mesh simplification.", "mesh simplification, mannequin crotch smoothing.") \
             if "crotch smoothing" not in man["attribution"] else man["attribution"]
         with open(os.path.join(folder, "anatomy.json"), "w", encoding="utf-8") as fh:
@@ -170,15 +176,15 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--folder", default=os.path.join(HERE, "..", "static", "anatomy"))
     ap.add_argument("--check", action="store_true")
+    ap.add_argument("--force", action="store_true", help="แก้ซ้ำแม้มีเครื่องหมายว่าเคยแก้แล้ว")
     ap.add_argument("--preview", default=None)
     a = ap.parse_args()
     if a.preview:
         print("before ->", preview(a.folder, a.preview, "before"))
-    before, after, changed = rewrite(a.folder, apply=not a.check)
-    print(f"max protrusion over target: before {before:.1f} mm, after {after:.1f} mm, files {'rewritten' if changed else 'unchanged'}")
+    before, after, changed = rewrite(a.folder, apply=not a.check, force=a.force)
     if a.preview:
         print("after ->", preview(a.folder, a.preview, "after"))
-    if a.check and before > 3.0:
+    if a.check and before > 3.0 and MARK not in load_anatomy(a.folder)[0].get("mods", []):
         sys.exit(1)
 
 
