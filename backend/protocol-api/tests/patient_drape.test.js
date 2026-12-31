@@ -72,6 +72,7 @@ test('ผ้าไม่ทะลุเบาะเตียง: ส่วนบ
   const backX = man.landmarks.backX, hw = PatientDrape.DEFAULTS.halfWidth;
   for (let i = 0; i < D.rows; i++) for (let j = 0; j < D.cols; j++) {
     const k = (i * D.cols + j) * 3, x = P[k], y = P[k + 1];
+    if (P[k + 2] < -1.34) continue;   // ม่านผ้าที่ตกลงตรงปลายเตียง (z < -1.34) ห้อยลงต่ำกว่าเบาะโดยตั้งใจ
     if (j >= D.sideN && j < D.sideN + D.topN) assert.ok(x > backX, 'ผ้าบนเตียงต่ำกว่าผิวเบาะ');
     else if (x < backX - 0.001) assert.ok(Math.abs(y) > hw, 'ผ้าที่ต่ำกว่าเบาะต้องอยู่นอกขอบเตียง ' + y);
   }

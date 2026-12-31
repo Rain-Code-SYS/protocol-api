@@ -175,7 +175,9 @@
     };
     for (let i = 0; i < R; i++) {
       const z = zTop + (zEnd - zTop) * i / (R - 1);
-      const tail = smooth(-1.17, zEnd, z), dz = zTop - z;
+      const tail = smooth(-1.17, -1.26, z), dz = zTop - z;
+      const zFall = -1.357, tC = smooth(0, 1, (z - zFall) / (zEnd - zFall));   // ปลายเตียงอยู่ราว z -1.35: ผ้าตกลงเป็นม่านที่ปลายเตียง
+      const cDrop = o.padThickness + o.hang * 0.8;
       const m = 0, W = hw;                                 // ผ้ากว้างเต็มเตียงตลอด: แขนอยู่เหนือผ้า (ผ้าลู่ลงใต้แขน) ไม่ต้องเว้นขอบ
       halfW[i] = W;
       let run = 0, px = 0, py = 0;
@@ -187,6 +189,8 @@
           if (tail > 0) x = x * (1 - tail) + (edgeX + 0.001) * tail;
           const band = smooth(0, 0.012, dz) * (1 - smooth(0.05, 0.068, dz));   // ขอบบนที่เอว: ผ้าพับทบลงมาเป็นแถบหนาราว 6 ซม.
           x += 0.003 * band * (0.85 + 0.15 * vnoise(y * 12, z * 6, o.seed + 30)) + 0.004 * Math.exp(-Math.pow((dz - 0.066) / 0.006, 2));   // มีสันรอยพับที่ขอบล่างของแถบ
+          const bz = Math.sin(Math.PI * clamp((-1.2 - z) / 0.14, 0, 1));   // ผ้ากองยู่ ๆ บนเตียงก่อนถึงปลายเตียง
+          x += bz * (0.006 + 0.016 * (0.5 + 0.5 * vnoise(y * 9, z * 14, o.seed + 40)) + 0.008 * vnoise(y * 22, z * 8, o.seed + 41));
           shade = 0.86 + 0.14 * smooth(0.0, 0.18, x - padTopX);   // ผ้าที่แนบผิวเข้มกว่าเล็กน้อย (เงาสัมผัส) ส่วนที่ขึงลอยสว่างกว่า
         } else {
           const left = j >= sideN + topN, sgn = left ? 1 : -1;
@@ -204,11 +208,17 @@
           shade = 0.62 + 0.38 * Math.pow(f, 0.8) + 0.2 * w * (clamp(folds / 0.04, -1, 1) - 0.25);   // ชายผ้าห้อยลึกใต้เตียงอยู่ในเงา
         }
         x -= o.rimSink * (1 - smooth(0, 0.07, dz)) * smooth(0.004, 0.03, x - padTopX);        // ขอบเอวจมลงแตะผิวหุ่น (ผ้าทั้งผืนเลื่อนลงที่ขอบบน ไม่ให้ลอยเป็นขอบตั้ง)
+        let zv = z;
+        if (tC > 0) {   // ม่านผ้าที่ปลายเตียง: ตกลงตรง ๆ มีริ้วพับแนวตั้ง
+          const pl = 0.5 + 0.5 * vnoise(y * 17, 3.3, o.seed + 50), pl2 = 0.5 + 0.5 * vnoise(y * 9 + 5, 7.7, o.seed + 51);
+          x = Math.min(x, edgeX + 0.001 - cDrop * (0.88 + 0.12 * pl) * tC);
+          zv = zFall - 0.008 * tC - 0.012 * tC * pl2;
+        }
         const k = (i * total + j);
         C[k * 3] = C[k * 3 + 1] = C[k * 3 + 2] = shade; C[(N + k) * 3] = C[(N + k) * 3 + 1] = C[(N + k) * 3 + 2] = shade * 0.8;
-        P[k * 3] = x; P[k * 3 + 1] = y; P[k * 3 + 2] = z;
+        P[k * 3] = x; P[k * 3 + 1] = y; P[k * 3 + 2] = zv;
         if (j) run += Math.hypot(x - px, y - py); px = x; py = y;
-        U[k * 2] = run / 0.05; U[k * 2 + 1] = z / 0.05;
+        U[k * 2] = run / 0.05; U[k * 2 + 1] = (tC > 0 ? zFall - cDrop * tC : z) / 0.05;
       }
     }
     // ชั้นล่างของผ้า: เลื่อนเข้าด้านในตามเส้นตั้งฉากผิว (ผ้ามีความหนา ขอบพับเห็นเป็นแท่ง ไม่ใช่กระดาษ)
