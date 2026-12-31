@@ -141,7 +141,7 @@
     const padTopX = backX, padBottomX = backX - o.padThickness, hangX = padBottomX - o.hang;
     const raw = heightMap(pos, o);
     for (let i = 0; i < raw.H.length; i++) if (raw.H[i] === -Infinity) raw.H[i] = padTopX;   // ช่องว่าง = ระดับเบาะ
-    const sm = smoothMap(raw, padTopX + 0.01, 0, 3, o.slope);    // ขึงข้ามซอก ~5 ซม. แล้วเกลี่ย: ผ้าไม่แนบทุกส่วนโค้งของขา
+    const sm = smoothMap(raw, padTopX, 0, 3, o.slope);    // ขึงข้ามซอก ~5 ซม. แล้วเกลี่ย: ผ้าไม่แนบทุกส่วนโค้งของขา
     const R = o.rows, Cn = o.cols, hw = o.halfWidth;
     const topN = Math.round(Cn * 0.62), sideN = Math.floor((Cn - topN) / 2);
     const total = sideN * 2 + topN, N = R * total;
@@ -185,7 +185,7 @@
           const folds = (vnoise(z * 7, 1.5, o.seed + 5) * 0.05 + vnoise(z * 16, 4.5, o.seed + 6) * 0.024 + vnoise(z * 34, 7.5, o.seed + 8) * 0.005) * w * calm;
           const bell = Math.sin(Math.PI * Math.min(1, (1 - f) * 1.2)) * 0.012 * calm;   // ชายผ้าพลิ้วออกด้านข้าง
           x = hem + (xe - hem) * (1 - Math.pow(1 - f, 1.6));                         // โค้งตกแบบผ้า ไม่ใช่ผนังตรง
-          y = sgn * (W + 0.004 + 0.018 * (1 - f) * calm + bell + Math.max(0, folds + 0.03 * w * calm));   // ผ้าไม่ย้อนเข้าเตียง: ร่องผ้าเป็นการพองออกด้านนอกอย่างเดียว
+          y = sgn * (W + 0.004 + 0.008 * (1 - f) * calm + bell + Math.max(0, folds + 0.012 * w * calm));   // ผ้าไม่ย้อนเข้าเตียง: ร่องผ้าเป็นการพองออกด้านนอกอย่างเดียว
           x += 0.012 * vnoise(z * 13, f * 4, o.seed + 11) * w * calm;
           if (tail > 0) x = x * (1 - tail) + Math.min(x, edgeX) * tail;
           shade = 0.62 + 0.38 * Math.pow(f, 0.8) + 0.2 * w * (clamp(folds / 0.04, -1, 1) - 0.25);   // ชายผ้าห้อยลึกใต้เตียงอยู่ในเงา
