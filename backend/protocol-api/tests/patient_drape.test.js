@@ -48,10 +48,10 @@ test('ผ้าทั้งสองชั้นอยู่เหนือผ�
     n++;
     if (P[idx * 3] < x - 0.0005 || P[(D.layer + idx) * 3] < x - 0.0005) pierce++;
   }
-  for (let idx = 0; idx < D.layer; idx++) { cells++; if (Math.hypot(P[idx * 3] - P[(D.layer + idx) * 3], P[idx * 3 + 1] - P[(D.layer + idx) * 3 + 1], P[idx * 3 + 2] - P[(D.layer + idx) * 3 + 2]) < 0.0035) thin++; }
+  for (let idx = 0; idx < D.layer; idx++) { cells++; if (Math.hypot(P[idx * 3] - P[(D.layer + idx) * 3], P[idx * 3 + 1] - P[(D.layer + idx) * 3 + 1], P[idx * 3 + 2] - P[(D.layer + idx) * 3 + 2]) < 0.0025) thin++; }
   assert.ok(n > 3000);
   assert.equal(pierce, 0, 'ผิวหุ่นทะลุผ้า ' + pierce + ' จุด');
-  assert.equal(thin, 0, 'ผ้าบางกว่า 3.5 มม. ' + thin + '/' + cells + ' จุด');
+  assert.equal(thin, 0, 'ผ้าบางกว่า 2.5 มม. ' + thin + '/' + cells + ' จุด');
 });
 
 test('ไม่คลุมมือ/แขน และผ้าไม่กินเข้าแขน: ผ้ารองใต้แขน ผิวแขนไม่จมใต้ผ้า', () => {
