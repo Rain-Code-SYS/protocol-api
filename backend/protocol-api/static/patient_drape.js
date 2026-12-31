@@ -177,7 +177,7 @@
       const z = zTop + (zEnd - zTop) * i / (R - 1);
       const tail = smooth(-1.17, -1.26, z), dz = zTop - z;
       const zFall = -1.357, tC = smooth(0, 1, (z - zFall) / (zEnd - zFall));   // ปลายเตียงอยู่ราว z -1.35: ผ้าตกลงเป็นม่านที่ปลายเตียง
-      const cDrop = o.padThickness + o.hang * 0.8;
+      const cDrop = edgeX + 0.001 - hangX;   // ม่านลึกเท่าชายผ้าด้านข้าง ขอบล่างต่อกันพอดี
       const m = 0, W = hw;                                 // ผ้ากว้างเต็มเตียงตลอด: แขนอยู่เหนือผ้า (ผ้าลู่ลงใต้แขน) ไม่ต้องเว้นขอบ
       halfW[i] = W;
       let run = 0, px = 0, py = 0;
@@ -190,7 +190,7 @@
           const band = smooth(0, 0.012, dz) * (1 - smooth(0.05, 0.068, dz));   // ขอบบนที่เอว: ผ้าพับทบลงมาเป็นแถบหนาราว 6 ซม.
           x += 0.003 * band * (0.85 + 0.15 * vnoise(y * 12, z * 6, o.seed + 30)) + 0.004 * Math.exp(-Math.pow((dz - 0.066) / 0.006, 2));   // มีสันรอยพับที่ขอบล่างของแถบ
           const bz = Math.sin(Math.PI * clamp((-1.2 - z) / 0.14, 0, 1));   // ผ้ากองยู่ ๆ บนเตียงก่อนถึงปลายเตียง
-          x += bz * (0.006 + 0.016 * (0.5 + 0.5 * vnoise(y * 9, z * 14, o.seed + 40)) + 0.008 * vnoise(y * 22, z * 8, o.seed + 41));
+          x += bz * (1 - smooth(W - 0.09, W - 0.015, Math.abs(y))) * (0.006 + 0.016 * (0.5 + 0.5 * vnoise(y * 9, z * 14, o.seed + 40)) + 0.008 * vnoise(y * 22, z * 8, o.seed + 41));
           shade = 0.86 + 0.14 * smooth(0.0, 0.18, x - padTopX);   // ผ้าที่แนบผิวเข้มกว่าเล็กน้อย (เงาสัมผัส) ส่วนที่ขึงลอยสว่างกว่า
         } else {
           const left = j >= sideN + topN, sgn = left ? 1 : -1;
@@ -211,7 +211,7 @@
         let zv = z;
         if (tC > 0) {   // ม่านผ้าที่ปลายเตียง: ตกลงตรง ๆ มีริ้วพับแนวตั้ง
           const pl = 0.5 + 0.5 * vnoise(y * 17, 3.3, o.seed + 50), pl2 = 0.5 + 0.5 * vnoise(y * 9 + 5, 7.7, o.seed + 51);
-          x = Math.min(x, edgeX + 0.001 - cDrop * (0.88 + 0.12 * pl) * tC);
+          x = Math.max(Math.min(x, edgeX + 0.001 - cDrop * (0.9 + 0.1 * pl) * tC), hangX);
           zv = zFall - 0.008 * tC - 0.012 * tC * pl2;
         }
         const k = (i * total + j);
@@ -230,7 +230,7 @@
       const l = Math.hypot(n[0], n[1], n[2]) || 1; n = n.map(v => v / l);
       if (j >= sideN && j < sideN + topN && n[0] < 0) n = n.map(v => -v);
       const dz = o.topZ - P[k * 3 + 2];
-      const th = o.thick * (1 + 0.9 * smooth(0, 0.012, dz) * (1 - smooth(0.05, 0.068, dz)) + 0.5 * (i > R - 8 ? 1 : 0));
+      const th = o.thick * (1 + 0.9 * smooth(0, 0.012, dz) * (1 - smooth(0.05, 0.068, dz)));
       for (let c = 0; c < 3; c++) P[(N + k) * 3 + c] = P[k * 3 + c] - n[c] * th;
       U[(N + k) * 2] = U[k * 2]; U[(N + k) * 2 + 1] = U[k * 2 + 1];
     }
