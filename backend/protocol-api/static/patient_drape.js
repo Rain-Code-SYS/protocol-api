@@ -150,8 +150,15 @@
     const topX = (y, z, free) => {                       // ความสูงผ้าบนเตียงที่ (y,z): ผิวที่เกลี่ยแล้ว + ช่องว่าง + ริ้วพับ (เป็นบวกเสมอ)
       const base = Math.max(sample(sm, y, z) + o.gap, edgeX);
       const slack = 0.6;   // ความนุ่มของผ้าคงที่ (ไม่ผูกกับยอดแหลมของผิวหุ่นเพื่อไม่ให้เป็นปื้น ๆ)
-      return base + 0.0035 * (1 + vnoise(y * 5, z * 3, o.seed + 1)) * (0.5 + 0.5 * slack)       // ลอนผ้าใหญ่นุ่ม ๆ
-        + 0.0018 * (1 + vnoise(y * 11, z * 2.2, o.seed + 14)) * (0.3 + slack);                    // รอยย่นยาวตามตัวเบา ๆ
+      // รอยย่นแบบผ้าจริง: บนทางลาด ผ้าย่นเป็นสันพับยาวขนานแนวลาด (ห่างกัน ~2-3 ซม.) ยิ่งลาดชันยิ่งชัด; ทางราบแทบไม่ย่น
+      const e = 0.02, gy = (sample(sm, y + e, z) - sample(sm, y - e, z)) / (2 * e), gz = (sample(sm, y, z + e) - sample(sm, y, z - e)) / (2 * e);
+      const gm = Math.hypot(gy, gz), th = Math.atan2(gz, gy), ca = Math.cos(th), sa = Math.sin(th);
+      const along = y * ca + z * sa, across = -y * sa + z * ca;
+      const steep = smooth(0.25, 1.1, gm);
+      const rn = vnoise(across * 36 + 2 * vnoise(along * 9, across * 5, o.seed + 20), along * 7, o.seed + 21), ridge = Math.pow(1 - rn * rn, 3);   // สันพับ (โค้งต่อเนื่อง ไม่เป็นสันคมจนตาข่ายแสดงไม่ทัน)
+      return base + 0.004 * (1 + vnoise(y * 5, z * 3, o.seed + 1))                         // ลอนผ้าใหญ่นุ่ม ๆ
+        + (0.0085 * steep) * ridge                                                // สันพับตามแนวลาด
+        + 0.0014 * (1 + vnoise(y * 14, z * 11, o.seed + 14));                              // ผิวผ้าไม่เรียบสนิท
     };
     for (let i = 0; i < R; i++) {
       const z = zTop + (zEnd - zTop) * i / (R - 1);
@@ -165,8 +172,8 @@
           const f = (j - sideN) / (topN - 1);
           y = -W + 2 * W * f; x = topX(y, z);
           if (tail > 0) x = x * (1 - tail) + (edgeX + 0.004) * tail;
-          const roll = dz < 0.09 ? Math.sin(Math.PI * dz / 0.09) : 0;   // ขอบบนที่เอว: พับม้วนเป็นขอบหนา
-          x += 0.005 * roll * (0.75 + 0.25 * Math.sin(y * 31 + 1));
+          const band = smooth(0, 0.012, dz) * (1 - smooth(0.05, 0.068, dz));   // ขอบบนที่เอว: ผ้าพับทบลงมาเป็นแถบหนาราว 6 ซม.
+          x += 0.012 * band * (0.85 + 0.15 * vnoise(y * 12, z * 6, o.seed + 30)) + 0.004 * Math.exp(-Math.pow((dz - 0.066) / 0.006, 2));   // มีสันรอยพับที่ขอบล่างของแถบ
           shade = 0.86 + 0.14 * smooth(0.0, 0.18, x - padTopX);   // ผ้าที่แนบผิวเข้มกว่าเล็กน้อย (เงาสัมผัส) ส่วนที่ขึงลอยสว่างกว่า
         } else {
           const left = j >= sideN + topN, sgn = left ? 1 : -1;
@@ -199,7 +206,7 @@
       const l = Math.hypot(n[0], n[1], n[2]) || 1; n = n.map(v => v / l);
       if (j >= sideN && j < sideN + topN && n[0] < 0) n = n.map(v => -v);
       const dz = o.topZ - P[k * 3 + 2];
-      const th = o.thick * (1 + 0.7 * (dz < 0.09 ? Math.sin(Math.PI * dz / 0.09) : 0) + 0.5 * (i > R - 8 ? 1 : 0));
+      const th = o.thick * (1 + 0.9 * smooth(0, 0.012, dz) * (1 - smooth(0.05, 0.068, dz)) + 0.5 * (i > R - 8 ? 1 : 0));
       for (let c = 0; c < 3; c++) P[(N + k) * 3 + c] = P[k * 3 + c] - n[c] * th;
       U[(N + k) * 2] = U[k * 2]; U[(N + k) * 2 + 1] = U[k * 2 + 1];
     }
