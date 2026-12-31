@@ -160,7 +160,8 @@
     const zTop = o.topZ, zEnd = o.endZ, edgeX = padTopX + o.gap, smTop = sm;
     const topX = (y, z, map) => {
       const sm = map || smTop;                       // ความสูงผ้าบนเตียงที่ (y,z): ผิวที่เกลี่ยแล้ว + ช่องว่าง + ริ้วพับ (เป็นบวกเสมอ)
-      const base = Math.max(sample(sm, y, z) + o.gap, edgeX);
+      const eW = map ? 1 : smooth(hw - 0.09, hw, Math.abs(y));   // ใกล้ขอบเตียง: ค่อย ๆ เปลี่ยนไปใช้พื้นผิวเดียวกับชายผ้าด้านข้าง (ไม่เป็นขั้น/ยอดแหลมตรงรอยต่อ)
+      const base = Math.max(map ? sample(sm, y, z) + o.gap : sample(sm, y, z) * (1 - eW) + sample(smSide, y, z) * eW + o.gap, edgeX);
       const slack = 0.6;   // ความนุ่มของผ้าคงที่ (ไม่ผูกกับยอดแหลมของผิวหุ่นเพื่อไม่ให้เป็นปื้น ๆ)
       // รอยย่นแบบผ้าจริง: บนทางลาด ผ้าย่นเป็นสันพับยาวขนานแนวลาด (ห่างกัน ~2-3 ซม.) ยิ่งลาดชันยิ่งชัด; ทางราบแทบไม่ย่น
       const e = 0.02, gy = (sample(sm, y + e, z) - sample(sm, y - e, z)) / (2 * e), gz = (sample(sm, y, z + e) - sample(sm, y, z - e)) / (2 * e);
