@@ -154,9 +154,9 @@
       const e = 0.02, gy = (sample(sm, y + e, z) - sample(sm, y - e, z)) / (2 * e), gz = (sample(sm, y, z + e) - sample(sm, y, z - e)) / (2 * e);
       const gm = Math.hypot(gy, gz), th = Math.atan2(gz, gy), ca = Math.cos(th), sa = Math.sin(th);
       const along = y * ca + z * sa, across = -y * sa + z * ca;
-      const steep = smooth(0.25, 1.1, gm);
+      const steep = 0.3 + 0.7 * smooth(0.25, 1.1, gm);
       const rn = vnoise(across * 36 + 2 * vnoise(along * 9, across * 5, o.seed + 20), along * 7, o.seed + 21), ridge = Math.pow(1 - rn * rn, 3);   // สันพับ (โค้งต่อเนื่อง ไม่เป็นสันคมจนตาข่ายแสดงไม่ทัน)
-      return base + 0.004 * (1 + vnoise(y * 5, z * 3, o.seed + 1))                         // ลอนผ้าใหญ่นุ่ม ๆ
+      return base + 0.007 * (1 + vnoise(y * 5, z * 3, o.seed + 1)) + 0.003 * (1 + vnoise(y * 9 + 3, z * 6, o.seed + 3))                         // ลอนผ้าใหญ่นุ่ม ๆ
         + (0.0085 * steep) * ridge                                                // สันพับตามแนวลาด
         + 0.0014 * (1 + vnoise(y * 14, z * 11, o.seed + 14));                              // ผิวผ้าไม่เรียบสนิท
     };
