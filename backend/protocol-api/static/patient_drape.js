@@ -107,8 +107,7 @@
     // ผ้าตกลงตามแรงโน้มถ่วง = ขยายผิวด้วย "กรวย" ลาดชัน slope (สูง/ระยะ): ผ้าถูกค้ำที่จุดสูง แล้วลาดลงรอบข้างและขึงข้ามซอกแคบ
     // ช่วงสะโพก-เอว (แขนอยู่ข้างตัว) ผ้าตกตั้งชันตามข้างลำตัวลงถึงเตียง เหมือนผ้าคลุมตัวจริง ส่วนช่วงขาลาดนุ่มตามค่า slope
     const sr = Float32Array.from({length: nz}, (_, iz) => { const z = m.zmin + iz * m.c; return (slope + (slope * 4 - slope) * (1 - smooth(-0.7, -0.82, z))) * (1 - 0.5 * smooth(-0.7, -1.0, z)) * (1 - 0.65 * smooth(-1.0, -1.12, z)); });   // ปลายเท้า: ผ้าตกลาดนุ่ม ๆ ไม่ใช่หน้าผา
-    const srY = Float32Array.from({length: nz}, (_, iz) => { const z = m.zmin + iz * m.c; return slope + (slope * 4 - slope) * (1 - smooth(-0.7, -0.82, z)); });   // ด้านข้างตกชันเหมือนช่วงขา (ผ้าไม่บานออกข้างเท้า)
-    const relax = (z, y, i, dz, dy, k) => { const zz = z + dz, yy = y + dy; if (zz < 0 || zz >= nz || yy < 0 || yy >= ny) return; const sl = dz === 0 ? srY[z] : dy === 0 ? sr[z] : 0.5 * (srY[z] + sr[z]); const v = H[zz * ny + yy] - k * m.c * sl; if (v > H[i]) H[i] = v; };
+    const relax = (z, y, i, dz, dy, k) => { const zz = z + dz, yy = y + dy; if (zz < 0 || zz >= nz || yy < 0 || yy >= ny) return; const v = H[zz * ny + yy] - k * m.c * sr[z]; if (v > H[i]) H[i] = v; };
     const R2 = Math.SQRT2;
     for (let rep = 0; rep < 2; rep++) {
       for (let z = 0; z < nz; z++) for (let y = 0; y < ny; y++) { const i = z * ny + y; relax(z, y, i, -1, 0, 1); relax(z, y, i, 0, -1, 1); relax(z, y, i, -1, -1, R2); relax(z, y, i, -1, 1, R2); }
@@ -125,8 +124,8 @@
     const closed = pass(pass(fill, CR, MAX), CR, MIN);         // ปิดร่อง (closing): ผ้าขึงข้ามร่องแคบระหว่างขา ไม่จมลงไปในร่อง ส่วนนูนยังแนบผิว
     H = Float32Array.from(B, (v, i) => Math.max(v, fill[i], closed[i]));   // ผ้านุ่มแต่ไม่ลอยเกินผิว: ยกเฉพาะจุดที่ต่ำกว่าผิวจริงให้พอดีผิว
     // ช่วงปลายเท้า: ผ้าไม่ตามนิ้วเท้า/ส้นเท้าทีละส่วน ให้เป็นโดมนุ่ม ๆ คลุมเท้า (เกลี่ยแรง + ยกให้พ้นผิว)
-    let Bh = target; for (let k = 0; k < 3; k++) Bh = pass(Bh, 3, AVG);
-    const closedF = pass(pass(fill, 6, MAX), 6, MIN);       // เท้าสองข้างรวมเป็นเนินเดียว ไม่เป็นสองยอดแหลม
+    let Bh = target; for (let k = 0; k < 4; k++) Bh = pass(Bh, 4, AVG);
+    const closedF = pass(pass(fill, 9, MAX), 9, MIN);       // เท้าสองข้างรวมเป็นเนินเดียว ไม่เป็นสองยอดแหลม
     const Dh = pass(pass(deficit.map((_, i) => Math.max(0, rawF[i] - Bh[i])), 3, MAX), 3, AVG);
     for (let z = 0; z < nz; z++) { const w = smooth(-0.88, -1.05, m.zmin + z * m.c); if (!w) continue; for (let y = 0; y < ny; y++) { const i = z * ny + y; H[i] = H[i] * (1 - w) + Math.max(Bh[i] + Dh[i], fill[i], closedF[i]) * w; } }
     void target;
