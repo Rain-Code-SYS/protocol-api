@@ -38,7 +38,7 @@
   }
 
   // ขอบด้านข้างของลำตัว/สะโพก (|y|) ที่ระดับ z: ถัดออกไปเป็นแขนที่วางข้างตัว (วัดจากผิวหุ่น: แขนเริ่มที่ ~ +4 ซม.)
-  const TORSO_EDGE = [[-0.05, 0.14], [-0.10, 0.14], [-0.15, 0.15], [-0.20, 0.16], [-0.30, 0.17], [-0.54, 0.17]];
+  const TORSO_EDGE = [[-0.05, 0.14], [-0.10, 0.14], [-0.15, 0.15], [-0.20, 0.16], [-0.30, 0.17], [-0.54, 0.17], [-0.75, 0.19]];
   function torsoEdge(z) {
     const T = TORSO_EDGE; if (z >= T[0][0]) return T[0][1]; if (z <= T[T.length - 1][0]) return T[T.length - 1][1];
     for (let i = 1; i < T.length; i++) if (z >= T[i][0]) { const t = (z - T[i][0]) / (T[i - 1][0] - T[i][0]); return T[i][1] + (T[i - 1][1] - T[i][1]) * t; }
@@ -50,7 +50,7 @@
     const c = o.cell, ymax = o.halfWidth + 0.05, zmin = o.endZ, zmax = o.topZ + 0.1;
     const ny = Math.ceil(2 * ymax / c) + 1, nz = Math.ceil((zmax - zmin) / c) + 1;
     const H = new Float32Array(nz * ny).fill(-Infinity), arm = new Float32Array(nz * ny).fill(Infinity), zone = new Uint8Array(nz * ny);
-    const inArm = (y, z) => z < -0.05 && z > -0.54 && Math.abs(y) > torsoEdge(z) + 0.02;   // แขน/มือที่วางข้างตัว: ไม่คลุม
+    const inArm = (y, z) => z < 0.02 && z > -0.75 && Math.abs(y) > torsoEdge(z) + 0.02;   // แขน/มือที่วางข้างตัว: ไม่คลุม
     for (let iz = 0; iz < nz; iz++) for (let iy = 0; iy < ny; iy++) if (inArm(iy * c - ymax, zmin + iz * c)) zone[iz * ny + iy] = 1;
     for (let k = 0; k < pos.length; k += 3) {
       const y = pos[k + 1], z = pos[k + 2];
@@ -104,7 +104,7 @@
     const cap = () => { for (let i = 0; i < H.length; i++) if (under(i)) H[i] = Math.min(H[i], armD[i] - 0.03); };
     // ผ้าตกลงตามแรงโน้มถ่วง = ขยายผิวด้วย "กรวย" ลาดชัน slope (สูง/ระยะ): ผ้าถูกค้ำที่จุดสูง แล้วลาดลงรอบข้างและขึงข้ามซอกแคบ
     // ช่วงสะโพก-เอว (แขนอยู่ข้างตัว) ผ้าตกตั้งชันตามข้างลำตัวลงถึงเตียง เหมือนผ้าคลุมตัวจริง ส่วนช่วงขาลาดนุ่มตามค่า slope
-    const sr = Float32Array.from({length: nz}, (_, iz) => { const z = m.zmin + iz * m.c; return slope + (slope * 4 - slope) * (1 - smooth(-0.5, -0.62, z)); });
+    const sr = Float32Array.from({length: nz}, (_, iz) => { const z = m.zmin + iz * m.c; return slope + (slope * 4 - slope) * (1 - smooth(-0.7, -0.82, z)); });
     const relax = (z, y, i, dz, dy, k) => { const zz = z + dz, yy = y + dy; if (zz < 0 || zz >= nz || yy < 0 || yy >= ny) return; const v = H[zz * ny + yy] - k * m.c * sr[z]; if (v > H[i]) H[i] = v; };
     const R2 = Math.SQRT2;
     for (let rep = 0; rep < 2; rep++) {
