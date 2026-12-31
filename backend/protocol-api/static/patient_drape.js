@@ -182,13 +182,13 @@
           const kh = smooth(hw - 0.03, hw, W);                      // ห้อยลงต่ำกว่าเบาะได้เฉพาะเมื่อผ้ากว้างถึงขอบเตียง (ไม่งั้นชายผ้าจะจมเบาะ)
           const hem = Math.min(xe, (hangX + 0.05 * vnoise(z * 6, 2.5, o.seed + 2)) * kh + (padTopX + 0.008) * (1 - kh));
           const w = Math.pow(1 - f, 0.7), calm = (1 - m) + 0.12 * m;
-          const folds = (vnoise(z * 7, 1.5, o.seed + 5) * 0.035 + vnoise(z * 16, 4.5, o.seed + 6) * 0.016 + vnoise(z * 34, 7.5, o.seed + 8) * 0.005) * w * calm;
+          const folds = (vnoise(z * 7, 1.5, o.seed + 5) * 0.05 + vnoise(z * 16, 4.5, o.seed + 6) * 0.024 + vnoise(z * 34, 7.5, o.seed + 8) * 0.005) * w * calm;
           const bell = Math.sin(Math.PI * Math.min(1, (1 - f) * 1.2)) * 0.012 * calm;   // ชายผ้าพลิ้วออกด้านข้าง
           x = hem + (xe - hem) * (1 - Math.pow(1 - f, 1.6));                         // โค้งตกแบบผ้า ไม่ใช่ผนังตรง
           y = sgn * (W + 0.004 + 0.018 * (1 - f) * calm + bell + Math.max(0, folds + 0.03 * w * calm));   // ผ้าไม่ย้อนเข้าเตียง: ร่องผ้าเป็นการพองออกด้านนอกอย่างเดียว
           x += 0.012 * vnoise(z * 13, f * 4, o.seed + 11) * w * calm;
           if (tail > 0) x = x * (1 - tail) + Math.min(x, edgeX) * tail;
-          shade = 0.62 + 0.38 * Math.pow(f, 0.8) - 0.06 * clamp(folds / 0.03, 0, 1);   // ชายผ้าห้อยลึกใต้เตียงอยู่ในเงา
+          shade = 0.62 + 0.38 * Math.pow(f, 0.8) + 0.2 * w * (clamp(folds / 0.04, -1, 1) - 0.25);   // ชายผ้าห้อยลึกใต้เตียงอยู่ในเงา
         }
         const k = (i * total + j);
         C[k * 3] = C[k * 3 + 1] = C[k * 3 + 2] = shade; C[(N + k) * 3] = C[(N + k) * 3 + 1] = C[(N + k) * 3 + 2] = shade * 0.8;
@@ -234,7 +234,7 @@
     if (!canvas) return null;
     const cv = canvas(); cv.width = cv.height = 64;
     const g = cv.getContext('2d'); g.fillStyle = '#e9f1f4'; g.fillRect(0, 0, 64, 64);
-    for (let k = 0; k < 64; k += 4) { g.fillStyle = 'rgba(80,120,140,0.10)'; g.fillRect(k, 0, 2, 64); g.fillRect(0, k, 64, 2); }
+    for (let k = 0; k < 64; k += 4) { g.fillStyle = 'rgba(80,120,140,0.035)'; g.fillRect(k, 0, 2, 64); g.fillRect(0, k, 64, 2); }
     const tex = new THREE.CanvasTexture(cv); tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
     return tex;
   }
