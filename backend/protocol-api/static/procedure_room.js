@@ -63,7 +63,6 @@
     box('table-carriage', [tx, 0, padBottom - 0.035], [0.9, 0.3, 0.07], C.darkSteel);
     cyl('table-column', [tx, 0, floorZ + (padBottom - 0.07 - floorZ) / 2 + 0.03], 0.09, padBottom - 0.07 - floorZ - 0.06, C.steel, {shininess: 60});
     box('table-base', [tx, 0, floorZ + 0.03], [1.1, 0.55, 0.06], C.darkSteel);
-    for (const sd of [-1, 1]) cyl('table-rail-' + (sd < 0 ? 'r' : 'l'), [tx, sd * (D.tableHalfWidth + 0.015), padBottom + 0.035], 0.012, tl - 0.1, C.steel, {axis: 'x', shininess: 80});
     shadow('shadow-table', [tx, 0], 1.7, 1.2, 0.4);
 
     // หมอนรองศีรษะ (ตามระยะห่างท้ายทอยจริงถ้ามีข้อมูล)

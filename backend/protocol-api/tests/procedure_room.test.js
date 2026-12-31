@@ -94,7 +94,7 @@ test('build: สร้างเมชครบทุกชิ้นด้วย 
   const meshes = g.children.filter(c => c.geometry);
   assert.equal(meshes.length, L.items.length);
   assert.equal(g.children.filter(c => c.target).length, 1);          // โคมไฟมีเป้าหมาย
-  assert.ok(count.box >= 60 && count.cyl >= 26 && count.sph >= 2 && count.plane >= 7);   // box รวมเปลือกห้อง 60, plane = เงา 5 + จอ + นาฬิกา
+  assert.ok(count.box >= 60 && count.cyl >= 24 && count.sph >= 2 && count.plane >= 7);   // box รวมเปลือกห้อง 60, plane = เงา 5 + จอ + นาฬิกา
   const shell = meshes.find(m => m.name === 'room-shell');
   assert.equal(shell.material.side, THREE.BackSide);                // เห็นเฉพาะด้านในห้อง (มองจากนอกห้องทะลุได้)
   assert.ok(!meshes.some(m => m.name === 'drape'), 'ต้องไม่มีผ้าคลุมผู้ป่วย');
@@ -102,5 +102,5 @@ test('build: สร้างเมชครบทุกชิ้นด้วย 
   assert.deepEqual(mon.rot, [Math.PI / 2, 0, Math.PI / 2]);
   assert.deepEqual(clock.rot, [Math.PI / 2, 0, -Math.PI / 2]);
   assert.equal(meshes.find(m => m.name === 'table-column').rotation.x, Math.PI / 2);          // กระบอกแนวตั้ง (แกน Z ของฉาก)
-  assert.equal(meshes.find(m => m.name === 'table-rail-r').rotation.z, Math.PI / 2);          // รางข้างเตียงแนวนอนตามแกน X
+  assert.ok(!meshes.some(m => m.name.startsWith('table-rail')), 'ต้องไม่มีแท่งรางข้างเตียง');
 });
