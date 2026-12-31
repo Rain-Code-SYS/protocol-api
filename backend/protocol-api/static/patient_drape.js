@@ -106,7 +106,7 @@
     const cap = () => { for (let i = 0; i < H.length; i++) if (under(i)) H[i] = Math.min(H[i], armD[i] - 0.03); };
     // ผ้าตกลงตามแรงโน้มถ่วง = ขยายผิวด้วย "กรวย" ลาดชัน slope (สูง/ระยะ): ผ้าถูกค้ำที่จุดสูง แล้วลาดลงรอบข้างและขึงข้ามซอกแคบ
     // ช่วงสะโพก-เอว (แขนอยู่ข้างตัว) ผ้าตกตั้งชันตามข้างลำตัวลงถึงเตียง เหมือนผ้าคลุมตัวจริง ส่วนช่วงขาลาดนุ่มตามค่า slope
-    const sr = Float32Array.from({length: nz}, (_, iz) => { const z = m.zmin + iz * m.c; return (slope + (slope * 4 - slope) * (1 - smooth(-0.7, -0.82, z))) * (1 - 0.65 * smooth(-1.0, -1.12, z)); });   // ปลายเท้า: ผ้าตกลาดนุ่ม ๆ ไม่ใช่หน้าผา
+    const sr = Float32Array.from({length: nz}, (_, iz) => { const z = m.zmin + iz * m.c; return (slope + (slope * 4 - slope) * (1 - smooth(-0.7, -0.82, z))) * (1 - 0.5 * smooth(-0.7, -1.0, z)) * (1 - 0.65 * smooth(-1.0, -1.12, z)); });   // ปลายเท้า: ผ้าตกลาดนุ่ม ๆ ไม่ใช่หน้าผา
     const relax = (z, y, i, dz, dy, k) => { const zz = z + dz, yy = y + dy; if (zz < 0 || zz >= nz || yy < 0 || yy >= ny) return; const v = H[zz * ny + yy] - k * m.c * sr[z]; if (v > H[i]) H[i] = v; };
     const R2 = Math.SQRT2;
     for (let rep = 0; rep < 2; rep++) {
