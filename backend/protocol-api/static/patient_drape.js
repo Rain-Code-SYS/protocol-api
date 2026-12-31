@@ -64,7 +64,7 @@
   }
 
   /** เติมช่องว่าง (ไม่มีจุดยอด) ด้วยค่าเฉลี่ยเพื่อนบ้าน แล้ว max-filter ให้ผ้าขึงข้ามซอกแคบ และเกลี่ยให้เรียบ */
-  function smoothMap(m, floorX, spread, blur, slope) {
+  function smoothMap(m, floorX, spread, blur, slope, steepSide) {
     const {ny, nz} = m;
     let H = Float32Array.from(m.H, (v, i) => (m.zone[i] ? floorX : v === -Infinity ? NaN : v));   // ช่องแขน = ระดับเบาะ (ไม่เติมจากลำตัว)
     for (let it = 0; it < 40; it++) {          // เติมช่องว่างจากรอบข้าง
@@ -107,7 +107,8 @@
     // ผ้าตกลงตามแรงโน้มถ่วง = ขยายผิวด้วย "กรวย" ลาดชัน slope (สูง/ระยะ): ผ้าถูกค้ำที่จุดสูง แล้วลาดลงรอบข้างและขึงข้ามซอกแคบ
     // ช่วงสะโพก-เอว (แขนอยู่ข้างตัว) ผ้าตกตั้งชันตามข้างลำตัวลงถึงเตียง เหมือนผ้าคลุมตัวจริง ส่วนช่วงขาลาดนุ่มตามค่า slope
     const sr = Float32Array.from({length: nz}, (_, iz) => { const z = m.zmin + iz * m.c; return (slope + (slope * 4 - slope) * (1 - smooth(-0.7, -0.82, z))) * (1 - 0.5 * smooth(-0.7, -1.0, z)) * (1 - 0.65 * smooth(-1.0, -1.12, z)); });   // ปลายเท้า: ผ้าตกลาดนุ่ม ๆ ไม่ใช่หน้าผา
-    const relax = (z, y, i, dz, dy, k) => { const zz = z + dz, yy = y + dy; if (zz < 0 || zz >= nz || yy < 0 || yy >= ny) return; const v = H[zz * ny + yy] - k * m.c * sr[z]; if (v > H[i]) H[i] = v; };
+    const srY = Float32Array.from({length: nz}, (_, iz) => { const z = m.zmin + iz * m.c; return slope + (slope * 4 - slope) * (1 - smooth(-0.7, -0.82, z)); });   // ด้านข้างตกชันเท่าช่วงขา
+    const relax = (z, y, i, dz, dy, k) => { const zz = z + dz, yy = y + dy; if (zz < 0 || zz >= nz || yy < 0 || yy >= ny) return; const sl = !steepSide ? sr[z] : dz === 0 ? srY[z] : dy === 0 ? sr[z] : 0.5 * (srY[z] + sr[z]); const v = H[zz * ny + yy] - k * m.c * sl; if (v > H[i]) H[i] = v; };
     const R2 = Math.SQRT2;
     for (let rep = 0; rep < 2; rep++) {
       for (let z = 0; z < nz; z++) for (let y = 0; y < ny; y++) { const i = z * ny + y; relax(z, y, i, -1, 0, 1); relax(z, y, i, 0, -1, 1); relax(z, y, i, -1, -1, R2); relax(z, y, i, -1, 1, R2); }
@@ -150,13 +151,15 @@
     const padTopX = backX, padBottomX = backX - o.padThickness, hangX = padBottomX - o.hang;
     const raw = heightMap(pos, o);
     for (let i = 0; i < raw.H.length; i++) if (raw.H[i] === -Infinity) raw.H[i] = padTopX;   // ช่องว่าง = ระดับเบาะ
-    const sm = smoothMap(raw, padTopX, 0, 2, o.slope);    // ขึงข้ามซอก ~5 ซม. แล้วเกลี่ย: ผ้าไม่แนบทุกส่วนโค้งของขา
+    const sm = smoothMap(raw, padTopX, 0, 2, o.slope);
+    const smSide = smoothMap(raw, padTopX, 0, 2, o.slope, true);   // ใช้เฉพาะชายผ้าที่ห้อยข้างตัว: ไม่บานออกข้างเท้า    // ขึงข้ามซอก ~5 ซม. แล้วเกลี่ย: ผ้าไม่แนบทุกส่วนโค้งของขา
     const R = o.rows, Cn = o.cols, hw = o.halfWidth;
     const topN = Math.round(Cn * 0.62), sideN = Math.floor((Cn - topN) / 2);
     const total = sideN * 2 + topN, N = R * total;
     const C = new Float32Array(N * 2 * 3).fill(1), P = new Float32Array(N * 2 * 3), U = new Float32Array(N * 2 * 2), halfW = new Float32Array(R);
-    const zTop = o.topZ, zEnd = o.endZ, edgeX = padTopX + o.gap;
-    const topX = (y, z, free) => {                       // ความสูงผ้าบนเตียงที่ (y,z): ผิวที่เกลี่ยแล้ว + ช่องว่าง + ริ้วพับ (เป็นบวกเสมอ)
+    const zTop = o.topZ, zEnd = o.endZ, edgeX = padTopX + o.gap, smTop = sm;
+    const topX = (y, z, map) => {
+      const sm = map || smTop;                       // ความสูงผ้าบนเตียงที่ (y,z): ผิวที่เกลี่ยแล้ว + ช่องว่าง + ริ้วพับ (เป็นบวกเสมอ)
       const base = Math.max(sample(sm, y, z) + o.gap, edgeX);
       const slack = 0.6;   // ความนุ่มของผ้าคงที่ (ไม่ผูกกับยอดแหลมของผิวหุ่นเพื่อไม่ให้เป็นปื้น ๆ)
       // รอยย่นแบบผ้าจริง: บนทางลาด ผ้าย่นเป็นสันพับยาวขนานแนวลาด (ห่างกัน ~2-3 ซม.) ยิ่งลาดชันยิ่งชัด; ทางราบแทบไม่ย่น
@@ -188,7 +191,7 @@
         } else {
           const left = j >= sideN + topN, sgn = left ? 1 : -1;
           const f = left ? 1 - (j - sideN - topN + 1) / sideN : j / sideN;   // f=1 ที่ขอบบนตัว/เตียง, 0 ที่ชายผ้า
-          const xe = topX(sgn * W, z);
+          const xe = topX(sgn * W, z, smSide);
           const kh = smooth(hw - 0.03, hw, W);                      // ห้อยลงต่ำกว่าเบาะได้เฉพาะเมื่อผ้ากว้างถึงขอบเตียง (ไม่งั้นชายผ้าจะจมเบาะ)
           const hem = Math.min(xe, (hangX + 0.05 * vnoise(z * 6, 2.5, o.seed + 2)) * kh + (padTopX + 0.008) * (1 - kh));
           const w = Math.pow(1 - f, 0.7), calm = (1 - m) + 0.12 * m;
