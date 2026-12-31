@@ -126,7 +126,7 @@
     H = Float32Array.from(B, (v, i) => Math.max(v, fill[i], closed[i]));   // ผ้านุ่มแต่ไม่ลอยเกินผิว: ยกเฉพาะจุดที่ต่ำกว่าผิวจริงให้พอดีผิว
     // ช่วงปลายเท้า: ผ้าไม่ตามนิ้วเท้า/ส้นเท้าทีละส่วน ให้เป็นโดมนุ่ม ๆ คลุมเท้า (เกลี่ยแรง + ยกให้พ้นผิว)
     let Bh = target; for (let k = 0; k < 3; k++) Bh = pass(Bh, 2, AVG);
-    const closedF = pass(pass(fill, 5, MAX), 5, MIN);       // เท้าสองข้างรวมเป็นเนินเดียว ไม่เป็นสองยอดแหลม
+    const closedF = pass(pass(fill, 10, MAX), 10, MIN);       // เท้าสองข้างรวมเป็นเนินเดียว ไม่เป็นสองยอดแหลม
     const Dh = pass(pass(deficit.map((_, i) => Math.max(0, rawF[i] - Bh[i])), 3, MAX), 3, AVG);
     for (let z = 0; z < nz; z++) { const w = smooth(-0.88, -1.05, m.zmin + z * m.c); if (!w) continue; for (let y = 0; y < ny; y++) { const i = z * ny + y; H[i] = H[i] * (1 - w) + Math.max(Bh[i] + Dh[i], fill[i], closedF[i]) * w; } }
     void target;
