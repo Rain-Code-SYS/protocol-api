@@ -98,6 +98,7 @@
     const MAX = {init: -Infinity, step: (a, v) => Math.max(a, v), done: a => a};
     const AVG = {init: 0, step: (a, v) => a + v, done: (a, n) => a / n};
     const MIN = {init: Infinity, step: (a, v) => Math.min(a, v), done: a => a};
+    const fillMax = pass(H, 1, {init: -Infinity, step: (a, v) => Math.max(a, v), done: a => a});   // ผิวจริง (เติมช่องแล้ว) ขยาย 1 ช่อง: ใช้ให้ขอบเอวแนบผิว
     const armD = pass(m.arm, 1, MIN);                      // ผิวล่างสุดของแขน (ขยาย 1 ช่อง: ไม่ใช่จุดยอดห่าง ๆ จึงไม่เป็นฟันหวี)
     const under = i => armD[i] !== Infinity && (m.zone[i] || m.arm[i] !== Infinity);
     // แขนลอยเหนือเตียง: ผ้าตกลงข้างลำตัวใต้แขน ห้ามสูงเกินผิวล่างของแขน (ไม่กินแขน ไม่คลุมแขน)
@@ -121,7 +122,7 @@
     H = Float32Array.from(B, (v, i) => v + D[i]);
     void target;
     cap();
-    return Object.assign({}, m, {H});
+    return Object.assign({}, m, {H, fillMax});
   }
 
   function sample(m, y, z) {                      // bilinear
@@ -148,7 +149,10 @@
     const C = new Float32Array(N * 2 * 3).fill(1), P = new Float32Array(N * 2 * 3), U = new Float32Array(N * 2 * 2), halfW = new Float32Array(R);
     const zTop = o.topZ, zEnd = o.endZ, edgeX = padTopX + o.gap;
     const topX = (y, z, free) => {                       // ความสูงผ้าบนเตียงที่ (y,z): ผิวที่เกลี่ยแล้ว + ช่องว่าง + ริ้วพับ (เป็นบวกเสมอ)
-      const base = Math.max(sample(sm, y, z) + o.gap, edgeX);
+      const wz = 1 - smooth(0.0, 0.07, o.topZ - z);            // ใกล้ขอบเอว: ผ้าแนบผิวจริงเลย (ไม่ขึงข้ามช่องว่าง)
+      const snug = sample({ny: sm.ny, nz: sm.nz, c: sm.c, ymax: sm.ymax, zmin: sm.zmin, H: sm.fillMax}, y, z) + o.gap;
+      const smoothH = sample(sm, y, z) + o.gap;
+      const base = Math.max(smoothH + (Math.min(smoothH, snug) - smoothH) * wz, edgeX);
       const slack = 0.6;   // ความนุ่มของผ้าคงที่ (ไม่ผูกกับยอดแหลมของผิวหุ่นเพื่อไม่ให้เป็นปื้น ๆ)
       // รอยย่นแบบผ้าจริง: บนทางลาด ผ้าย่นเป็นสันพับยาวขนานแนวลาด (ห่างกัน ~2-3 ซม.) ยิ่งลาดชันยิ่งชัด; ทางราบแทบไม่ย่น
       const e = 0.02, gy = (sample(sm, y + e, z) - sample(sm, y - e, z)) / (2 * e), gz = (sample(sm, y, z + e) - sample(sm, y, z - e)) / (2 * e);
