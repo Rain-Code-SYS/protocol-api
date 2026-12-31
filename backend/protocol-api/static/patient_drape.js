@@ -120,7 +120,9 @@
     const rawF = Float32Array.from(m.H, (v, i) => (v === -Infinity || m.zone[i] ? -Infinity : v));
     const deficit = new Float32Array(H.length); for (let i = 0; i < H.length; i++) deficit[i] = Math.max(0, rawF[i] - B[i]);
     const D = pass(pass(deficit, 1, MAX), 1, AVG);        // เฉลี่ยรัศมีเท่ากับตัวขยาย ⇒ ไม่ต่ำกว่าส่วนขาดจริง
-    H = Float32Array.from(B, (v, i) => Math.max(v, fill[i]));   // ผ้านุ่มแต่ไม่ลอยเกินผิว: ยกเฉพาะจุดที่ต่ำกว่าผิวจริงให้พอดีผิว
+    const CR = 5;
+    const closed = pass(pass(fill, CR, MAX), CR, MIN);         // ปิดร่อง (closing): ผ้าขึงข้ามร่องแคบระหว่างขา ไม่จมลงไปในร่อง ส่วนนูนยังแนบผิว
+    H = Float32Array.from(B, (v, i) => Math.max(v, fill[i], closed[i]));   // ผ้านุ่มแต่ไม่ลอยเกินผิว: ยกเฉพาะจุดที่ต่ำกว่าผิวจริงให้พอดีผิว
     void target;
     cap();
     return Object.assign({}, m, {H});
