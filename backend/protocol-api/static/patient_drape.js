@@ -199,7 +199,7 @@
           const xe = topX(sgn * W, z, smSide);
           const kh = smooth(hw - 0.03, hw, W);                      // ห้อยลงต่ำกว่าเบาะได้เฉพาะเมื่อผ้ากว้างถึงขอบเตียง (ไม่งั้นชายผ้าจะจมเบาะ)
           const hem = Math.min(xe, (hangX + 0.05 * vnoise(z * 6, 2.5, o.seed + 2)) * kh + (padTopX + 0.008) * (1 - kh));
-          const w = Math.pow(1 - f, 0.7), calm = ((1 - m) + 0.12 * m) * (1 - 0.8 * smooth(-1.0, -1.2, z));   // ปลายเท้า/ปลายเตียง: ชายผ้าตกเรียบ ไม่พองออกด้านข้าง
+          const w = Math.pow(1 - f, 0.7), calm = ((1 - m) + 0.12 * m) * (1 - 0.9 * smooth(-0.8, -1.15, z));   // ปลายเท้า/ปลายเตียง: ชายผ้าตกเรียบ ไม่พองออกด้านข้าง
           const folds = (vnoise(z * 7, 1.5, o.seed + 5) * 0.05 + vnoise(z * 16, 4.5, o.seed + 6) * 0.024 + vnoise(z * 34, 7.5, o.seed + 8) * 0.005) * w * calm;
           const bell = Math.sin(Math.PI * Math.min(1, (1 - f) * 1.2)) * 0.012 * calm;   // ชายผ้าพลิ้วออกด้านข้าง
           x = hem + (xe - hem) * (1 - Math.pow(1 - f, 1.6));                         // โค้งตกแบบผ้า ไม่ใช่ผนังตรง
