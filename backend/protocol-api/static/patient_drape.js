@@ -258,8 +258,8 @@
   function weave(THREE, canvas) {
     if (!canvas) return null;
     const cv = canvas(); cv.width = cv.height = 64;
-    const g = cv.getContext('2d'); g.fillStyle = '#e9f1f4'; g.fillRect(0, 0, 64, 64);
-    for (let k = 0; k < 64; k += 4) { g.fillStyle = 'rgba(80,120,140,0.035)'; g.fillRect(k, 0, 2, 64); g.fillRect(0, k, 64, 2); }
+    const g = cv.getContext('2d'); g.fillStyle = '#009F6B'; g.fillRect(0, 0, 64, 64);
+    for (let k = 0; k < 64; k += 4) { g.fillStyle = 'rgba(0,70,45,0.045)'; g.fillRect(k, 0, 2, 64); g.fillRect(0, k, 64, 2); }
     const tex = new THREE.CanvasTexture(cv); tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
     return tex;
   }
@@ -271,7 +271,7 @@
     g.setIndex(new THREE.BufferAttribute(data.indices, 1));
     g.computeVertexNormals();
     const map = weave(THREE, canvas);
-    const m = mat || new THREE.MeshPhongMaterial({color: map ? 0xffffff : 0xb9d6e2, map: map || null, vertexColors: !!data.colors, shininess: 5, specular: 0x1c1c1c, side: THREE.DoubleSide});
+    const m = mat || new THREE.MeshPhongMaterial({color: map ? 0xffffff : 0x009F6B, map: map || null, vertexColors: !!data.colors, shininess: 5, specular: 0x1c1c1c, side: THREE.DoubleSide});
     const me = new THREE.Mesh(g, m);
     me.name = 'patient-drape';
     me.raycast = function () {};                         // ไม่ให้เมาส์/รังสีจับผ้า
