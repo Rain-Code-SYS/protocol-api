@@ -96,6 +96,7 @@
       }
       return out2;
     };
+    const fill = pass(H, 1, {init: -Infinity, step: (a, v) => Math.max(a, v), done: a => a});                       // ผิวหุ่นจริง (เติมช่องแล้ว): ผ้าห้ามต่ำกว่านี้ และไม่สูงกว่ามาก
     const MAX = {init: -Infinity, step: (a, v) => Math.max(a, v), done: a => a};
     const AVG = {init: 0, step: (a, v) => a + v, done: (a, n) => a / n};
     const MIN = {init: Infinity, step: (a, v) => Math.min(a, v), done: a => a};
@@ -115,11 +116,11 @@
     cap();
     // ผ้าจริงเรียบกว่าผิวหุ่นมาก: เกลี่ยแรง ๆ ให้เป็นผืนนุ่ม แล้วยกกลับเฉพาะเท่าที่จำเป็นให้พ้นผิวจริง (ยกด้วยพื้นผิว "ส่วนขาด" ที่เกลี่ยแล้ว ไม่ใช่ตามยอดแหลมทีละช่อง)
     const target = Float32Array.from(H);
-    let B = H; for (let k = 0; k < blur; k++) B = pass(B, 3, AVG);
+    let B = H; for (let k = 0; k < blur; k++) B = pass(B, 1, AVG);
     const rawF = Float32Array.from(m.H, (v, i) => (v === -Infinity || m.zone[i] ? -Infinity : v));
     const deficit = new Float32Array(H.length); for (let i = 0; i < H.length; i++) deficit[i] = Math.max(0, rawF[i] - B[i]);
-    const D = pass(pass(deficit, 3, MAX), 3, AVG);        // เฉลี่ยรัศมีเท่ากับตัวขยาย ⇒ ไม่ต่ำกว่าส่วนขาดจริง
-    H = Float32Array.from(B, (v, i) => v + D[i]);
+    const D = pass(pass(deficit, 1, MAX), 1, AVG);        // เฉลี่ยรัศมีเท่ากับตัวขยาย ⇒ ไม่ต่ำกว่าส่วนขาดจริง
+    H = Float32Array.from(B, (v, i) => Math.max(v, fill[i]));   // ผ้านุ่มแต่ไม่ลอยเกินผิว: ยกเฉพาะจุดที่ต่ำกว่าผิวจริงให้พอดีผิว
     void target;
     cap();
     return Object.assign({}, m, {H});
@@ -142,7 +143,7 @@
     const padTopX = backX, padBottomX = backX - o.padThickness, hangX = padBottomX - o.hang;
     const raw = heightMap(pos, o);
     for (let i = 0; i < raw.H.length; i++) if (raw.H[i] === -Infinity) raw.H[i] = padTopX;   // ช่องว่าง = ระดับเบาะ
-    const sm = smoothMap(raw, padTopX, 0, 3, o.slope);    // ขึงข้ามซอก ~5 ซม. แล้วเกลี่ย: ผ้าไม่แนบทุกส่วนโค้งของขา
+    const sm = smoothMap(raw, padTopX, 0, 2, o.slope);    // ขึงข้ามซอก ~5 ซม. แล้วเกลี่ย: ผ้าไม่แนบทุกส่วนโค้งของขา
     const R = o.rows, Cn = o.cols, hw = o.halfWidth;
     const topN = Math.round(Cn * 0.62), sideN = Math.floor((Cn - topN) / 2);
     const total = sideN * 2 + topN, N = R * total;
@@ -158,9 +159,9 @@
       const steep = 0.3 + 0.7 * smooth(0.25, 1.1, gm);
       const rn = vnoise(across * 36 + 2 * vnoise(along * 9, across * 5, o.seed + 20), along * 7, o.seed + 21), ridge = Math.pow(1 - rn * rn, 3);   // สันพับ (โค้งต่อเนื่อง ไม่เป็นสันคมจนตาข่ายแสดงไม่ทัน)
       const onPad = 1 - smooth(0.005, 0.04, base - padTopX);   // ส่วนที่นอนบนเบาะ: กดลงให้แนบเบาะ ไม่ลอย
-      return base - 0.003 * onPad + (1 - 0.6 * onPad) * (0.0035 * (1 + vnoise(y * 5, z * 3, o.seed + 1)) + 0.0015 * (1 + vnoise(y * 9 + 3, z * 6, o.seed + 3)))                         // ลอนผ้าใหญ่นุ่ม ๆ
-        + (0.0085 * steep) * ridge                                                // สันพับตามแนวลาด
-        + 0.0014 * (1 + vnoise(y * 14, z * 11, o.seed + 14));                              // ผิวผ้าไม่เรียบสนิท
+      return base - 0.003 * onPad + (1 - 0.6 * onPad) * (0.0018 * (1 + vnoise(y * 5, z * 3, o.seed + 1)) + 0.0008 * (1 + vnoise(y * 9 + 3, z * 6, o.seed + 3)))                         // ลอนผ้าใหญ่นุ่ม ๆ
+        + (0.005 * steep) * ridge                                                // สันพับตามแนวลาด
+        + 0.0007 * (1 + vnoise(y * 14, z * 11, o.seed + 14));                              // ผิวผ้าไม่เรียบสนิท
     };
     for (let i = 0; i < R; i++) {
       const z = zTop + (zEnd - zTop) * i / (R - 1);
